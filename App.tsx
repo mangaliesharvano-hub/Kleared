@@ -1,20 +1,32 @@
+import { StyleSheet, View } from 'react-native';
+import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollProvider } from './src/context/ScrollContext';
+import BlobBackground from './src/components/BlobBackground';
+import TabNavigator from './src/navigation/TabNavigator';
+
+const navTheme = {
+  ...DefaultTheme,
+  colors: { ...DefaultTheme.colors, background: 'transparent' },
+};
 
 export default function App() {
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      <ScrollProvider>
+        <View style={styles.root}>
+          <BlobBackground />
+          <StatusBar style="dark" />
+          <NavigationContainer theme={navTheme}>
+            <TabNavigator />
+          </NavigationContainer>
+        </View>
+      </ScrollProvider>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  root: { flex: 1 },
 });
