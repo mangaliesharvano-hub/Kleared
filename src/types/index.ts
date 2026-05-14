@@ -11,6 +11,8 @@ export interface Transaction {
 export interface Envelope {
   id: string;
   name: string;
+  category?: string;
+  period?: 'daily' | 'weekly' | 'monthly';
   budgetEUR: number;
   transactions: Transaction[];
 }
@@ -44,6 +46,15 @@ export interface AppSettings {
   ownerName: string;      // e.g. "Sharvano Mangalie"
   displayName: string;    // e.g. "Mangalie Family"
   avatarColor: string;    // hex background colour for avatar circle
+  wiseBalanceEUR?: number;
+  cashBalanceMXN?: number;
+  dashboardPots?: string[]; // savingsPot IDs pinned as account cards
+  wiseName?: string;
+  cashName?: string;
+  wiseType?: string;
+  cashType?: string;
+  wiseMonthlyEUR?: number;
+  cashMonthlyMXN?: number;
 }
 
 export interface AppData {

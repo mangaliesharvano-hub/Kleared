@@ -2,11 +2,14 @@ import { AppData } from '../types';
 
 export const DEFAULT_DATA: AppData = {
   settings: {
-    exchangeRate: 20.20,
-    currentMonth: '2026-05',
-    ownerName:    'Sharvano Mangalie',
-    displayName:  'Mangalie Family',
-    avatarColor:  '#C0581A',
+    exchangeRate:    20.20,
+    currentMonth:    '2026-05',
+    ownerName:       'Sharvano Mangalie',
+    displayName:     'Mangalie Family',
+    avatarColor:     '#C0581A',
+    wiseBalanceEUR:  0,
+    cashBalanceMXN:  0,
+    dashboardPots:   [],
   },
 
   income: [

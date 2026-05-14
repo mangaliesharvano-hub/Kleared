@@ -7,6 +7,7 @@ import { BlurView } from 'expo-blur';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { loadData, saveData } from '../store/storage';
 import { generateId } from '../utils/id';
+import { adjustBalance } from '../utils/balance';
 import { formatEUR, formatMXN } from '../utils/currency';
 import { colors, radius, shadow, type } from '../theme';
 
@@ -95,6 +96,7 @@ export default function QuickAddModal({ visible, onClose, onSaved }: Props) {
 
     const updated = {
       ...data,
+      settings: adjustBalance(data.settings, tx, 'add'),
       envelopes: data.envelopes.map((e) =>
         e.id === envId ? { ...e, transactions: [...e.transactions, tx] } : e
       ),
