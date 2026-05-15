@@ -1,29 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  View, Text, Animated, ScrollView, TouchableOpacity,
+  View, Text, Image, Animated, ScrollView, TouchableOpacity,
   StyleSheet, Modal, SectionList, Dimensions, TextInput,
-  KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform, Alert,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path } from 'react-native-svg';
 import { useFocusEffect } from '@react-navigation/native';
 import { SlideModal } from '../components/SlideScreen';
 import SettingsScreen from './SettingsScreen';
 import ScreenHeader from '../components/ScreenHeader';
 import ProgressBar from '../components/ProgressBar';
 import { loadData, saveData } from '../store/storage';
-import { AppData, AppSettings, SavingsPot, Transaction } from '../types';
+import { AppData, AppSettings, Envelope, SavingsPot, Transaction } from '../types';
+import EnvelopeFormSheet from '../components/EnvelopeFormSheet';
+import QuickAddModal from '../components/QuickAddModal';
 import { formatEUR, formatMXN, toMXN } from '../utils/currency';
-import { colors, radius, shadow, type } from '../theme';
+import { colors, fonts, radius, shadow, type } from '../theme';
 import { useScrollY } from '../context/ScrollContext';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const { width: W } = Dimensions.get('window');
-const CARD_W   = W - 56;
-const CARD_H   = 200;
-const CARD_GAP = 12;
+const CARD_W   = W - 48;
+const CARD_H   = 210;
+const CARD_GAP = 14;
 const SNAP     = CARD_W + CARD_GAP;
 
 type Tab      = 'overview' | 'budget';
@@ -32,13 +33,33 @@ type RichTx   = Transaction & { envName: string };
 
 const CARD_TYPES = ['Daily', 'Personal', 'Business', 'Cash', 'Savings', 'Other'] as const;
 
-// ─── Card gradients ───────────────────────────────────────────────────────────
-const GRADIENTS = {
-  wise:       ['#7A2804', '#A83C0E', '#C85E20'] as const,
-  cash:       ['#0F4D2A', '#186B3C', '#228952'] as const,
-  investment: ['#172E7A', '#2448B0', '#3664D8'] as const,
-  savings:    ['#0C4846', '#156866', '#1E9290'] as const,
-};
+// ─── Card colour palette ──────────────────────────────────────────────────────
+// spot  = concentrated radial-like glow anchored at top-left corner
+// tint  = very subtle full-card wash so the rest of the card isn't completely neutral
+const CARD_PALETTE: {
+  id: string; label: string; swatch: string;
+  spot: [string, string]; tint: [string, string];
+}[] = [
+  { id: 'ember',  label: 'Ember',  swatch: '#C85020',
+    spot: ['rgba(220,90,30,0.72)',  'rgba(220,90,30,0.00)'],  tint: ['rgba(200,80,32,0.12)', 'rgba(80,24,4,0.06)']   },
+  { id: 'violet', label: 'Violet', swatch: '#8B3DC8',
+    spot: ['rgba(155,70,220,0.72)', 'rgba(155,70,220,0.00)'], tint: ['rgba(140,60,200,0.12)', 'rgba(60,20,120,0.06)'] },
+  { id: 'ocean',  label: 'Ocean',  swatch: '#2860DC',
+    spot: ['rgba(50,110,230,0.72)', 'rgba(50,110,230,0.00)'], tint: ['rgba(40,96,220,0.12)',  'rgba(20,48,140,0.06)'] },
+  { id: 'teal',   label: 'Teal',   swatch: '#14908C',
+    spot: ['rgba(20,160,155,0.72)', 'rgba(20,160,155,0.00)'], tint: ['rgba(20,150,140,0.12)', 'rgba(10,80,80,0.06)']  },
+  { id: 'forest', label: 'Forest', swatch: '#1E9050',
+    spot: ['rgba(32,170,88,0.72)',  'rgba(32,170,88,0.00)'],  tint: ['rgba(30,160,80,0.12)',  'rgba(10,80,40,0.06)']  },
+  { id: 'rose',   label: 'Rose',   swatch: '#DC3C64',
+    spot: ['rgba(228,65,108,0.72)', 'rgba(228,65,108,0.00)'], tint: ['rgba(220,60,100,0.12)', 'rgba(140,20,60,0.06)'] },
+  { id: 'gold',   label: 'Gold',   swatch: '#C8A014',
+    spot: ['rgba(210,170,24,0.72)', 'rgba(210,170,24,0.00)'], tint: ['rgba(200,160,20,0.12)', 'rgba(120,80,10,0.06)'] },
+  { id: 'slate',  label: 'Slate',  swatch: '#506490',
+    spot: ['rgba(88,108,155,0.72)', 'rgba(88,108,155,0.00)'], tint: ['rgba(80,100,144,0.12)', 'rgba(40,50,90,0.06)']  },
+];
+const CARD_COLOR_MAP = Object.fromEntries(
+  CARD_PALETTE.map(c => [c.id, { spot: c.spot, tint: c.tint }])
+) as Record<string, { spot: [string, string]; tint: [string, string] }>;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function getInitials(name: string): string {
@@ -48,22 +69,11 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-const MERC_COLORS = ['#E8906A', '#6A8AE8', '#6AE8A8', '#E8D06A', '#C06AE8', '#E86A8A'];
+const MERC_COLORS = ['#FF6B6B', '#4D9EFF', '#4ADE80', '#FBBF24', '#A78BFA', '#F472B6'];
 function merchantColor(name: string): string {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h);
   return MERC_COLORS[Math.abs(h) % MERC_COLORS.length];
-}
-
-function buildSections(txs: RichTx[]): { title: string; data: RichTx[] }[] {
-  const sorted = [...txs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  const map = new Map<string, RichTx[]>();
-  for (const t of sorted) {
-    const key = new Date(t.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-    if (!map.has(key)) map.set(key, []);
-    map.get(key)!.push(t);
-  }
-  return Array.from(map.entries()).map(([title, data]) => ({ title, data }));
 }
 
 function periodStartOf(period: 'daily' | 'weekly' | 'monthly'): Date {
@@ -73,11 +83,6 @@ function periodStartOf(period: 'daily' | 'weekly' | 'monthly'): Date {
     const d = n.getDay();
     return new Date(n.getFullYear(), n.getMonth(), n.getDate() - d + (d === 0 ? -6 : 1));
   }
-  return new Date(n.getFullYear(), n.getMonth(), 1);
-}
-
-function thisMonthStart(): Date {
-  const n = new Date();
   return new Date(n.getFullYear(), n.getMonth(), 1);
 }
 
@@ -91,7 +96,7 @@ function MerchantAvatar({ name, size = 40 }: { name: string; size?: number }) {
   );
 }
 
-// ─── Transaction row (Wise style) ─────────────────────────────────────────────
+// ─── Transaction row ──────────────────────────────────────────────────────────
 function TxRow({ tx, rate }: { tx: RichTx; rate: number }) {
   const merchant = tx.store || tx.note || '—';
   const day      = new Date(tx.date).toLocaleDateString('en-US', { weekday: 'long' });
@@ -99,8 +104,8 @@ function TxRow({ tx, rate }: { tx: RichTx; rate: number }) {
   const eurAmt   = tx.currency === 'MXN' ? tx.amount / rate : tx.amount;
   return (
     <View style={styles.txRow}>
-      <MerchantAvatar name={merchant} />
-      <View style={{ flex: 1, marginLeft: 12 }}>
+      <MerchantAvatar name={merchant} size={44} />
+      <View style={{ flex: 1 }}>
         <Text style={styles.txMerchant} numberOfLines={1}>{merchant}</Text>
         <Text style={styles.txMeta}>{tx.envName} · {day}</Text>
       </View>
@@ -112,138 +117,180 @@ function TxRow({ tx, rate }: { tx: RichTx; rate: number }) {
   );
 }
 
-// ─── Account card — full gradient, original design, no subtitle or hint ───────
-function AccountCardView({ card, settings, rate, monthlySpent }: {
-  card:         CardItem;
-  settings:     AppData['settings'];
-  rate:         number;
-  monthlySpent: number;
+// ─── Card chip ────────────────────────────────────────────────────────────────
+function CardChip() {
+  const line = 'rgba(255,255,255,0.20)';
+  return (
+    <View style={{
+      width: 38, height: 28, borderRadius: 5,
+      backgroundColor: 'rgba(255,255,255,0.10)',
+      borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)',
+      overflow: 'hidden',
+    }}>
+      <View style={{ position: 'absolute', top: 9,  left: 0, right: 0, height: 1, backgroundColor: line }} />
+      <View style={{ position: 'absolute', top: 18, left: 0, right: 0, height: 1, backgroundColor: line }} />
+      <View style={{ position: 'absolute', left: 13, top: 0, bottom: 0, width: 1, backgroundColor: line }} />
+      <View style={{ position: 'absolute', left: 25, top: 0, bottom: 0, width: 1, backgroundColor: line }} />
+    </View>
+  );
+}
+
+// ─── Account card ─────────────────────────────────────────────────────────────
+function AccountCardView({ card, settings, rate }: {
+  card: CardItem; settings: AppData['settings']; rate: number;
 }) {
   const [showMXN, setShowMXN] = useState(false);
 
-  let logoChar = '', cardTitle = '', badgeLabel = '';
-  let primaryAmt = 0, primaryCcy = 'EUR', monthlyBudget = 0;
-  let gradient: readonly [string, string, string] = GRADIENTS.wise;
+  let cardTitle = '', badgeLabel = '', colorId = 'ember';
+  let primaryAmt = 0, primaryCcy = 'EUR';
 
   if (card.kind === 'wise') {
-    logoChar      = 'W';
-    cardTitle     = settings.wiseName ?? 'Wise';
-    badgeLabel    = settings.wiseType ?? 'Daily';
-    primaryAmt    = settings.wiseBalanceEUR ?? 0;
-    primaryCcy    = 'EUR';
-    gradient      = GRADIENTS.wise;
-    monthlyBudget = settings.wiseMonthlyEUR ?? 0;
+    cardTitle  = settings.wiseName ?? 'Wise';
+    badgeLabel = settings.wiseType ?? 'Personal';
+    primaryAmt = settings.wiseBalanceEUR ?? 0;
+    primaryCcy = 'EUR';
+    colorId    = settings.wiseCardColor ?? 'ember';
   } else if (card.kind === 'cash') {
-    logoChar      = '$';
-    cardTitle     = settings.cashName ?? 'Cash';
-    badgeLabel    = settings.cashType ?? 'Cash';
-    primaryAmt    = settings.cashBalanceMXN ?? 0;
-    primaryCcy    = 'MXN';
-    gradient      = GRADIENTS.cash;
-    monthlyBudget = settings.cashMonthlyMXN ?? 0;
+    cardTitle  = settings.cashName ?? 'Cash';
+    badgeLabel = settings.cashType ?? 'Cash';
+    primaryAmt = settings.cashBalanceMXN ?? 0;
+    primaryCcy = 'MXN';
+    colorId    = settings.cashCardColor ?? 'forest';
   } else {
     const pot  = card.pot;
-    logoChar   = pot.name.trim()[0]?.toUpperCase() ?? 'S';
     cardTitle  = pot.name;
     badgeLabel = pot.type === 'investment' ? 'Investment' : 'Savings';
     primaryAmt = pot.amountEUR;
     primaryCcy = 'EUR';
-    gradient   = pot.type === 'investment' ? GRADIENTS.investment : GRADIENTS.savings;
+    colorId    = pot.type === 'investment' ? 'ocean' : 'teal';
   }
+
+  // brandLabel is derived from the card type — fully variable, changes with Account Type setting
+  const brandLabel = badgeLabel.toUpperCase();
+
+  const { spot, tint } = CARD_COLOR_MAP[colorId] ?? CARD_COLOR_MAP['ember'];
 
   const balStr = primaryCcy === 'EUR'
     ? (showMXN ? formatMXN(toMXN(primaryAmt, rate)) : formatEUR(primaryAmt))
     : (showMXN ? formatEUR(primaryAmt / rate)        : formatMXN(primaryAmt));
-  const subStr = primaryCcy === 'EUR'
-    ? (showMXN ? formatEUR(primaryAmt)               : formatMXN(toMXN(primaryAmt, rate)))
-    : (showMXN ? formatMXN(primaryAmt)               : formatEUR(primaryAmt / rate));
-
-  const budgetProgress = monthlyBudget > 0 ? Math.min(1, monthlySpent / monthlyBudget) : -1;
-  const monthlyStr     = primaryCcy === 'EUR'
-    ? `${formatEUR(monthlySpent)} / ${formatEUR(monthlyBudget)}`
-    : `${formatMXN(monthlySpent)} / ${formatMXN(monthlyBudget)}`;
 
   return (
     <View style={[styles.card, { width: CARD_W }]}>
-      {/* Full-height gradient background */}
-      <LinearGradient colors={gradient} start={{ x: 0.08, y: 0 }} end={{ x: 0.92, y: 1 }} style={StyleSheet.absoluteFill} />
+      {/* ── Layer 1: frosted blur base ── */}
+      <BlurView intensity={65} tint="dark" style={StyleSheet.absoluteFill} />
 
-      {/* Glass-sheen arcs */}
-      <Svg width={CARD_W} height={Math.round(CARD_H * 0.56)} style={{ position: 'absolute', top: 0 }} pointerEvents="none">
-        <Path d={`M${-CARD_W * 0.05},0 Q${CARD_W / 2},${CARD_H * 0.52} ${CARD_W * 1.05},0 Z`} fill="rgba(255,255,255,0.09)" />
-        <Path d={`M0,1 Q${CARD_W / 2},${CARD_H * 0.18} ${CARD_W},1`} fill="none" stroke="rgba(255,255,255,0.26)" strokeWidth={1.2} />
-      </Svg>
+      {/* ── Layer 2: very subtle full-card colour wash ── */}
+      <LinearGradient
+        colors={tint}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* ── Layer 3: main arc glow — 3-stop, transparent at corners ── */}
+      <LinearGradient
+        colors={[spot[1], spot[0], spot[1]]}
+        start={{ x: 0.05, y: 0.68 }}
+        end={{ x: 0.72, y: 0.05 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* ── Layer 4: secondary arc — adds body along left and top edges ── */}
+      <LinearGradient
+        colors={[spot[1], spot[0].replace(/[\d.]+\)$/, '0.38)'), spot[1]]}
+        start={{ x: 0, y: 0.55 }}
+        end={{ x: 0.60, y: 0 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* ── Layer 5: top-right cool shimmer ── */}
+      <LinearGradient
+        colors={['rgba(255,255,255,0.00)', 'rgba(255,255,255,0.09)', 'rgba(255,255,255,0.00)']}
+        start={{ x: 0.7, y: 0 }}
+        end={{ x: 1, y: 0.45 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* ── Layer 6: bottom-left faint warm bounce ── */}
+      <LinearGradient
+        colors={[spot[1], spot[0].replace(/[\d.]+\)$/, '0.18)'), spot[1]]}
+        start={{ x: 0, y: 1 }}
+        end={{ x: 0.45, y: 0.55 }}
+        style={StyleSheet.absoluteFill}
+      />
 
       <View style={styles.cardInner}>
-        {/* Name (left) + logo circle (right) */}
+        {/* Row 1: brand top-right — driven by Account Type setting */}
         <View style={styles.cardTopRow}>
-          <Text style={styles.cardTitle} numberOfLines={1}>{cardTitle}</Text>
-          <View style={styles.cardLogo}>
-            <Text style={styles.cardLogoChar}>{logoChar}</Text>
-          </View>
+          <View style={{ flex: 1 }} />
+          <Text style={styles.cardBrand}>{brandLabel}</Text>
         </View>
 
-        {/* Account type badge */}
-        <View style={styles.cardBadge}>
-          <Text style={styles.cardBadgeTxt}>{badgeLabel.toUpperCase()}</Text>
+        {/* Chip — sits lower on the card */}
+        <View style={{ marginTop: 18 }}>
+          <CardChip />
         </View>
 
-        {/* Monthly budget bar */}
-        {budgetProgress >= 0 ? (
-          <View style={{ marginTop: 8 }}>
-            <View style={styles.cardBudgetBar}>
-              <View style={[styles.cardBudgetFill, {
-                width: `${Math.round(budgetProgress * 100)}%` as `${number}%`,
-                backgroundColor: budgetProgress >= 1 ? 'rgba(255,100,60,0.9)' : 'rgba(255,255,255,0.80)',
-              }]} />
-            </View>
-            <Text style={styles.cardBudgetLbl}>{monthlyStr} this month</Text>
-          </View>
-        ) : null}
+        {/* Equal spacer above balance — centres it between chip and bottom row */}
+        <View style={{ flex: 1 }} />
+
+        {/* Balance — tap to toggle MXN ↔ EUR */}
+        <TouchableOpacity onPress={() => setShowMXN(v => !v)} activeOpacity={0.85}>
+          <Text style={styles.cardBalance}>{balStr}</Text>
+        </TouchableOpacity>
 
         <View style={{ flex: 1 }} />
 
-        {/* Balance — tap to silently toggle EUR ↔ MXN, no label */}
-        <TouchableOpacity onPress={() => setShowMXN(v => !v)} activeOpacity={0.85}>
-          <Text style={styles.cardBalance}>{balStr}</Text>
-          <Text style={styles.cardBalanceSub}>{subStr}</Text>
-        </TouchableOpacity>
+        {/* Bottom info */}
+        <View style={styles.cardBottomRow}>
+          <View style={styles.cardInfoCol}>
+            <Text style={styles.cardInfoLabel}>Card Type</Text>
+            <Text style={styles.cardInfoValue}>{badgeLabel}</Text>
+          </View>
+          <View style={styles.cardInfoCol}>
+            <Text style={styles.cardInfoLabel}>Account</Text>
+            <Text style={styles.cardInfoValue}>{cardTitle}</Text>
+          </View>
+        </View>
       </View>
     </View>
   );
 }
 
-// ─── Per-card manage sheet (matches Add Expense form style) ───────────────────
-function ManageCardSheet({ visible, onClose, card, settings, onSave }: {
-  visible:  boolean;
-  onClose:  () => void;
-  card:     CardItem | null;
-  settings: AppData['settings'];
-  onSave:   (updates: Partial<AppSettings>) => void;
+// ─── ManageCardSheet ──────────────────────────────────────────────────────────
+function ManageCardSheet({ visible, onClose, card, settings, appData, onSave }: {
+  visible: boolean; onClose: () => void; card: CardItem | null;
+  settings: AppData['settings']; appData: AppData;
+  onSave: (updates: Partial<AppSettings>) => void;
 }) {
-  const [name,       setName]      = useState('');
-  const [cardType,   setCardType]  = useState('Daily');
-  const [balance,    setBalance]   = useState('0.00');
-  const [balCcy,     setBalCcy]    = useState<'EUR' | 'MXN'>('EUR');
-  const [monthly,    setMonthly]   = useState('');
-  const [budgetCcy,  setBudgetCcy] = useState<'EUR' | 'MXN'>('EUR');
+  const [name,      setName]     = useState('');
+  const [cardType,  setCardType]  = useState('Daily');
+  const [cardColor, setCardColor] = useState('ember');
+  const [balance,   setBalance]   = useState('0.00');
+  const [balCcy,    setBalCcy]    = useState<'EUR' | 'MXN'>('EUR');
+
+  const suggestedEUR = (() => {
+    const rate         = appData.settings.exchangeRate;
+    const totalIncome  = appData.income.reduce((s, i) => s + i.amountEUR, 0);
+    const totalFixed   = appData.fixedExpensesEUR.reduce((s, f) => s + f.amountEUR, 0)
+                       + appData.fixedExpensesMXN.reduce((s, f) => s + f.amountEUR, 0) / rate;
+    const totalSavings = appData.savingsPots.reduce((s, p) => s + p.amountEUR, 0);
+    return Math.max(0, totalIncome - totalFixed - totalSavings);
+  })();
 
   useEffect(() => {
     if (!visible || !card) return;
     if (card.kind === 'wise') {
       setName(settings.wiseName ?? 'Wise');
       setCardType(settings.wiseType ?? 'Daily');
+      setCardColor(settings.wiseCardColor ?? 'ember');
       setBalance((settings.wiseBalanceEUR ?? 0).toFixed(2));
       setBalCcy('EUR');
-      setMonthly(settings.wiseMonthlyEUR ? String(settings.wiseMonthlyEUR) : '');
-      setBudgetCcy('EUR');
     } else if (card.kind === 'cash') {
       setName(settings.cashName ?? 'Cash');
       setCardType(settings.cashType ?? 'Cash');
+      setCardColor(settings.cashCardColor ?? 'forest');
       setBalance((settings.cashBalanceMXN ?? 0).toFixed(2));
       setBalCcy('MXN');
-      setMonthly(settings.cashMonthlyMXN ? String(settings.cashMonthlyMXN) : '');
-      setBudgetCcy('MXN');
     }
   }, [visible, card?.kind]);
 
@@ -251,26 +298,20 @@ function ManageCardSheet({ visible, onClose, card, settings, onSave }: {
     if (!card || card.kind === 'pot') { onClose(); return; }
     const rate   = settings.exchangeRate;
     const balNum = parseFloat(balance.replace(',', '.')) || 0;
-    const monNum = parseFloat(monthly.replace(',', '.')) || 0;
-
     if (card.kind === 'wise') {
       const balEUR = balCcy === 'MXN' ? balNum / rate : balNum;
-      const monEUR = monNum > 0 ? (budgetCcy === 'MXN' ? monNum / rate : monNum) : undefined;
-      onSave({ wiseName: name.trim() || 'Wise', wiseType: cardType, wiseBalanceEUR: balEUR, wiseMonthlyEUR: monEUR });
+      onSave({ wiseName: name.trim() || 'Wise', wiseType: cardType, wiseCardColor: cardColor, wiseBalanceEUR: balEUR });
     } else {
       const balMXN = balCcy === 'EUR' ? balNum * rate : balNum;
-      const monMXN = monNum > 0 ? (budgetCcy === 'EUR' ? monNum * rate : monNum) : undefined;
-      onSave({ cashName: name.trim() || 'Cash', cashType: cardType, cashBalanceMXN: balMXN, cashMonthlyMXN: monMXN });
+      onSave({ cashName: name.trim() || 'Cash', cashType: cardType, cashCardColor: cardColor, cashBalanceMXN: balMXN });
     }
     onClose();
   }
 
   if (!card) return null;
-
   const isPot      = card.kind === 'pot';
   const sheetTitle = isPot ? card.pot.name
-    : card.kind === 'wise' ? (settings.wiseName ?? 'Wise')
-    : (settings.cashName ?? 'Cash');
+    : card.kind === 'wise' ? (settings.wiseName ?? 'Wise') : (settings.cashName ?? 'Cash');
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -279,39 +320,17 @@ function ManageCardSheet({ visible, onClose, card, settings, onSave }: {
           <>
             <ScreenHeader title={sheetTitle} onBack={onClose} />
             <View style={{ padding: 20 }}>
-              <Text style={styles.formLabel}>Type</Text>
-              <Text style={{ ...type.heading, color: colors.text, marginBottom: 16 }}>
-                {card.pot.type === 'investment' ? 'Investment' : 'Savings pot'}
-              </Text>
               <Text style={styles.formLabel}>Allocated amount</Text>
-              <Text style={{ fontSize: 28, fontWeight: '300', color: colors.text }}>
-                {formatEUR(card.pot.amountEUR)}
-              </Text>
-              <Text style={[styles.emptyMsg, { marginTop: 28 }]}>
-                Manage this savings pot from the Savings tab.
-              </Text>
+              <Text style={{ fontFamily: fonts.regular, fontSize: 28, lineHeight: 36, color: colors.text }}>{formatEUR(card.pot.amountEUR)}</Text>
+              <Text style={[styles.emptyMsg, { marginTop: 28 }]}>Manage this savings pot from the Funds tab.</Text>
             </View>
           </>
         ) : (
           <>
-            <ScreenHeader
-              title={`Edit ${sheetTitle}`}
-              onBack={onClose}
-              rightLabel="Save"
-              onRight={save}
-            />
+            <ScreenHeader title={`Edit ${sheetTitle}`} onBack={onClose} rightLabel="Save" onRight={save} />
             <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
-
               <Text style={styles.formLabel}>Account Name</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Wise, My Cash…"
-                placeholderTextColor={colors.textMuted}
-                value={name}
-                onChangeText={setName}
-                autoCapitalize="words"
-              />
-
+              <TextInput style={styles.input} placeholder="e.g. Wise, My Cash…" placeholderTextColor={colors.textMuted} value={name} onChangeText={setName} autoCapitalize="words" />
               <Text style={styles.formLabel}>Account Type</Text>
               <View style={styles.pillRow}>
                 {CARD_TYPES.map(t => (
@@ -321,19 +340,25 @@ function ManageCardSheet({ visible, onClose, card, settings, onSave }: {
                 ))}
               </View>
 
+              <Text style={styles.formLabel}>Card Colour</Text>
+              <View style={styles.swatchRow}>
+                {CARD_PALETTE.map(c => (
+                  <TouchableOpacity
+                    key={c.id}
+                    style={[styles.swatch, { backgroundColor: c.swatch }, cardColor === c.id && styles.swatchActive]}
+                    onPress={() => setCardColor(c.id)}
+                    activeOpacity={0.8}
+                  >
+                    {cardColor === c.id && <View style={styles.swatchCheck} />}
+                  </TouchableOpacity>
+                ))}
+              </View>
+
               <Text style={styles.formLabel}>Current Balance</Text>
               <View style={styles.amountRow}>
                 <View style={styles.amountWrap}>
                   <Text style={styles.currSymbol}>{balCcy === 'MXN' ? 'MX$' : '€'}</Text>
-                  <TextInput
-                    style={styles.amountInput}
-                    placeholder="0.00"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="decimal-pad"
-                    value={balance}
-                    onChangeText={setBalance}
-                    selectTextOnFocus
-                  />
+                  <TextInput style={styles.amountInput} placeholder="0.00" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" value={balance} onChangeText={setBalance} selectTextOnFocus />
                 </View>
                 <View style={styles.currToggle}>
                   {(['EUR', 'MXN'] as const).map(c => (
@@ -343,35 +368,14 @@ function ManageCardSheet({ visible, onClose, card, settings, onSave }: {
                   ))}
                 </View>
               </View>
-
-              <Text style={styles.formLabel}>
-                Monthly Budget <Text style={styles.optional}>(optional)</Text>
-              </Text>
-              <View style={styles.amountRow}>
-                <View style={styles.amountWrap}>
-                  <Text style={styles.currSymbol}>{budgetCcy === 'MXN' ? 'MX$' : '€'}</Text>
-                  <TextInput
-                    style={styles.amountInput}
-                    placeholder="No limit"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="decimal-pad"
-                    value={monthly}
-                    onChangeText={setMonthly}
-                  />
-                </View>
-                <View style={styles.currToggle}>
-                  {(['EUR', 'MXN'] as const).map(c => (
-                    <TouchableOpacity key={c} style={[styles.pill, budgetCcy === c && styles.pillOn]} onPress={() => setBudgetCcy(c)}>
-                      <Text style={[styles.pillTxt, budgetCcy === c && styles.pillTxtOn]}>{c}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
+              {card.kind === 'wise' && suggestedEUR > 0 ? (
+                <TouchableOpacity onPress={() => { setBalance(suggestedEUR.toFixed(2)); setBalCcy('EUR'); }}>
+                  <Text style={styles.balanceHint}>Suggested: {formatEUR(suggestedEUR)}  (Income − Bills − Savings)  — tap to use</Text>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity style={[styles.primaryBtn, { marginTop: 24 }]} onPress={save}>
                 <Text style={styles.primaryBtnTxt}>Save Changes</Text>
               </TouchableOpacity>
-
             </ScrollView>
           </>
         )}
@@ -385,71 +389,271 @@ function AllTransactionsModal({ visible, onClose, title, txs, rate }: {
   visible: boolean; onClose: () => void; title: string; txs: RichTx[]; rate: number;
 }) {
   const insets   = useSafeAreaInsets();
-  const sections = buildSections(txs);
+  const sections = (() => {
+    const sorted = [...txs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    const map = new Map<string, RichTx[]>();
+    for (const t of sorted) {
+      const key = new Date(t.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(t);
+    }
+    return Array.from(map.entries()).map(([t, data]) => ({ title: t, data }));
+  })();
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={[styles.modalBg, { paddingTop: insets.top }]}>
         <SafeAreaView style={{ flex: 1 }} edges={['bottom']}>
           <ScreenHeader title={title} onBack={onClose} />
-          {txs.length === 0 ? (
-            <Text style={styles.emptyMsg}>No transactions yet</Text>
-          ) : (
-            <SectionList
-              sections={sections}
-              keyExtractor={item => item.id}
-              stickySectionHeadersEnabled={false}
-              contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
-              renderSectionHeader={({ section }) => <Text style={styles.sectionDateHdr}>{section.title}</Text>}
-              renderItem={({ item }) => <TxRow tx={item} rate={rate} />}
-            />
-          )}
+          <SectionList sections={sections} keyExtractor={item => item.id}
+            stickySectionHeadersEnabled={false}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
+            renderSectionHeader={({ section }) => <Text style={styles.sectionDateHdr}>{section.title}</Text>}
+            renderItem={({ item }) => <TxRow tx={item} rate={rate} />}
+          />
         </SafeAreaView>
       </View>
     </Modal>
   );
 }
 
-// ─── Add savings pot sheet ────────────────────────────────────────────────────
-function AddPotSheet({ visible, onClose, pots, pinnedIds, onToggle }: {
-  visible: boolean; onClose: () => void; pots: SavingsPot[]; pinnedIds: string[]; onToggle: (id: string) => void;
+// ─── Card detail sheet ────────────────────────────────────────────────────────
+function CardDetailSheet({ visible, onClose, card, settings, appData, onSave }: {
+  visible: boolean; onClose: () => void; card: CardItem | null;
+  settings: AppData['settings']; appData: AppData;
+  onSave: (updates: Partial<AppSettings>) => void;
 }) {
+  const [showEdit, setShowEdit] = useState(false);
+  const rate = settings.exchangeRate;
+
+  if (!card) return null;
+
+  const isPot    = card.kind === 'pot';
+  const cardName = isPot ? card.pot.name
+    : card.kind === 'wise' ? (settings.wiseName ?? 'Wise') : (settings.cashName ?? 'Cash');
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-        <ScreenHeader title="Add Account" onBack={onClose} />
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 10 }}>
-          {pots.length === 0 ? (
-            <Text style={styles.emptyMsg}>No savings pots yet — create one in the Savings tab first.</Text>
-          ) : pots.map(pot => {
-            const on = pinnedIds.includes(pot.id);
-            return (
-              <TouchableOpacity key={pot.id} style={[styles.potRow, on && styles.potRowOn]} onPress={() => onToggle(pot.id)}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.potName}>{pot.name}</Text>
-                  <Text style={styles.potSub}>{formatEUR(pot.amountEUR)} · {pot.type === 'investment' ? 'Investment' : 'Savings'}</Text>
+        <ScreenHeader title={cardName} onBack={onClose} />
+        <ScrollView contentContainerStyle={{ paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
+          <View style={styles.detailCardWrap}>
+            <AccountCardView card={card} settings={settings} rate={rate} />
+          </View>
+          {!isPot && (
+            <>
+              {/* ── Section header — sentence case + underline ── */}
+              <View style={styles.manageSectionHdr}>
+                <Text style={styles.manageSectionTitle}>Manage card</Text>
+                <View style={styles.manageSectionLine} />
+              </View>
+
+              {/* ── Flat rows — no bubble, icon circle + label + chevron ── */}
+              <TouchableOpacity style={styles.manageRow} activeOpacity={0.65} onPress={() => setShowEdit(true)}>
+                <View style={styles.manageIconWrap}>
+                  <Image
+                    source={require('../assets/icons/Edit_Icon.png')}
+                    style={{ width: 22, height: 22 }}
+                    resizeMode="contain"
+                  />
                 </View>
-                <Text style={[styles.potCheck, on && styles.potCheckOn]}>{on ? '✓' : '○'}</Text>
+                <Text style={styles.manageRowLabel}>Edit card</Text>
+                <Text style={styles.manageChevron}>›</Text>
               </TouchableOpacity>
-            );
-          })}
+            </>
+          )}
         </ScrollView>
       </SafeAreaView>
+      <ManageCardSheet
+        visible={showEdit}
+        onClose={() => setShowEdit(false)}
+        card={card}
+        settings={settings}
+        appData={appData}
+        onSave={onSave}
+      />
     </Modal>
+  );
+}
+
+// ─── Split amount display ─────────────────────────────────────────────────────
+function SplitAmt({ eur, showMXN, rate, symSize, numSize, color = '#fff' }: {
+  eur: number; showMXN: boolean; rate: number;
+  symSize: number; numSize: number; color?: string;
+}) {
+  const str        = showMXN ? formatMXN(toMXN(Math.abs(eur), rate)) : formatEUR(Math.abs(eur));
+  const firstDigit = str.search(/\d/);
+  const sym        = str.slice(0, firstDigit);
+  const num        = str.slice(firstDigit);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+      <Text style={{ fontFamily: fonts.regular, fontSize: symSize, color, marginTop: (numSize - symSize) * 0.55 }}>{sym}</Text>
+      <Text style={{ fontFamily: fonts.regular, fontSize: numSize, color, letterSpacing: -0.5 }}>{num}</Text>
+    </View>
+  );
+}
+
+// ─── Budget tab ───────────────────────────────────────────────────────────────
+function BudgetTab({ data, rate, onManageEnvelope, onAddEnvelope, onReload }: {
+  data: AppData; rate: number;
+  onManageEnvelope: (env: Envelope) => void;
+  onAddEnvelope: () => void;
+  onReload: () => Promise<void>;
+}) {
+  const { envelopes, income, savingsPots, settings } = data;
+  const [showMXN,        setShowMXN]        = useState(false);
+  const [showEditPeriod, setShowEditPeriod] = useState(false);
+  const [periodDayInput, setPeriodDayInput] = useState('');
+
+  const startDay = settings.budgetStartDay ?? 1;
+  const now      = new Date();
+  const periodStart = now.getDate() >= startDay
+    ? new Date(now.getFullYear(), now.getMonth(), startDay)
+    : new Date(now.getFullYear(), now.getMonth() - 1, startDay);
+  const periodEnd   = new Date(periodStart.getFullYear(), periodStart.getMonth() + 1, startDay - 1);
+  const fmtD = (d: Date) => `${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}`;
+  const rangeLabel  = `${fmtD(periodStart)} – ${fmtD(periodEnd)}`;
+
+  const totalIncomeEUR = income.reduce((s, i) => s + i.amountEUR, 0);
+  const totalFundsEUR  = savingsPots.reduce((s, p) => s + p.amountEUR, 0);
+  const incomingEUR    = Math.max(0, totalIncomeEUR - totalFundsEUR);
+  const totalSpentEUR  = envelopes.reduce((s, e) => {
+    const start = periodStartOf(e.period ?? 'monthly');
+    return s + e.transactions
+      .filter(t => new Date(t.date) >= start)
+      .reduce((a, t) => a + (t.currency === 'MXN' ? t.amount / rate : t.amount), 0);
+  }, 0);
+  const availableEUR = incomingEUR - totalSpentEUR;
+
+  function fmt(eur: number) {
+    return showMXN ? formatMXN(toMXN(eur, rate)) : formatEUR(eur);
+  }
+
+  async function savePeriodDay() {
+    const d = parseInt(periodDayInput, 10);
+    if (isNaN(d) || d < 1 || d > 28) {
+      Alert.alert('Invalid day', 'Enter a day between 1 and 28.');
+      return;
+    }
+    const appData = await loadData();
+    appData.settings = { ...appData.settings, budgetStartDay: d };
+    await saveData(appData);
+    setShowEditPeriod(false);
+    await onReload();
+  }
+
+  return (
+    <>
+      <View style={styles.cleoCard}>
+        <View style={styles.cleoCardHdr}>
+          <Text style={styles.cleoCardTitle}>Budget</Text>
+          <TouchableOpacity onPress={() => { setPeriodDayInput(String(startDay)); setShowEditPeriod(true); }} activeOpacity={0.7}>
+            <Text style={styles.cleoCardPeriod}>{rangeLabel}  ✎</Text>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity onPress={() => setShowMXN(v => !v)} activeOpacity={0.8} style={{ marginBottom: 16 }}>
+          <SplitAmt eur={Math.abs(availableEUR)} showMXN={showMXN} rate={rate} symSize={18} numSize={44}
+            color={availableEUR < 0 ? colors.expense : '#fff'} />
+          <Text style={styles.cleoBigAmtSub}>{availableEUR >= 0 ? 'available' : 'over budget'}  ·  tap to toggle</Text>
+        </TouchableOpacity>
+
+        <View style={styles.cleoCellRow}>
+          <View style={styles.cleoCell}>
+            <SplitAmt eur={incomingEUR} showMXN={showMXN} rate={rate} symSize={11} numSize={22} />
+            <Text style={styles.cleoCellLabel}>Incoming</Text>
+          </View>
+          <View style={styles.cleoCellDivider} />
+          <View style={styles.cleoCell}>
+            <SplitAmt eur={totalSpentEUR} showMXN={showMXN} rate={rate} symSize={11} numSize={22}
+              color={totalSpentEUR > incomingEUR ? colors.expense : '#fff'} />
+            <Text style={styles.cleoCellLabel}>Outgoing</Text>
+          </View>
+        </View>
+
+        <TouchableOpacity style={styles.cleoBtn} activeOpacity={0.85} onPress={onAddEnvelope}>
+          <Text style={styles.cleoBtnTxt}>{envelopes.length === 0 ? 'Set up a budget' : 'Manage budgets'}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {envelopes.length === 0 ? (
+        <Text style={styles.emptyMsg}>Tap the button above to create your first budget</Text>
+      ) : envelopes.map(env => {
+        const period    = env.period ?? 'monthly';
+        const start     = periodStartOf(period);
+        const spent     = env.transactions.filter(t => new Date(t.date) >= start)
+          .reduce((s, t) => s + (t.currency === 'MXN' ? t.amount / rate : t.amount), 0);
+        const remaining = env.budgetEUR - spent;
+        const progress  = env.budgetEUR > 0 ? spent / env.budgetEUR : 0;
+        const pLabel    = period === 'daily' ? 'Daily' : period === 'weekly' ? 'Weekly' : 'Monthly';
+        return (
+          <TouchableOpacity key={env.id} style={styles.envCard} activeOpacity={0.82} onPress={() => onManageEnvelope(env)}>
+            <BlurView intensity={40} tint="light" style={styles.envCardBlur}>
+              <View style={styles.envCardInner}>
+                <View style={styles.envHdr}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.envName}>{env.name}</Text>
+                    {env.category ? <Text style={styles.envCat}>{env.category}</Text> : null}
+                  </View>
+                  <View style={styles.envPeriodBadge}><Text style={styles.envPeriodTxt}>{pLabel}</Text></View>
+                </View>
+                <Text style={[styles.envLeft, remaining < 0 && { color: colors.expense }]}>
+                  {remaining >= 0
+                    ? `${showMXN ? formatMXN(toMXN(remaining, rate)) : formatEUR(remaining)} left`
+                    : `${showMXN ? formatMXN(toMXN(Math.abs(remaining), rate)) : formatEUR(Math.abs(remaining))} over`}
+                </Text>
+                <ProgressBar progress={progress} />
+                <View style={styles.envFooter}>
+                  <Text style={styles.envSub}>{fmt(spent)} spent</Text>
+                  <Text style={styles.envSub}>{fmt(env.budgetEUR)} budget</Text>
+                </View>
+              </View>
+            </BlurView>
+          </TouchableOpacity>
+        );
+      })}
+
+      <Modal visible={showEditPeriod} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowEditPeriod(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+          <ScreenHeader title="Budget Period" onBack={() => setShowEditPeriod(false)} rightLabel="Save" onRight={savePeriodDay} />
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+            <ScrollView contentContainerStyle={{ padding: 20, gap: 4 }} keyboardShouldPersistTaps="handled">
+              <Text style={styles.formLabel}>Budget starts on day</Text>
+              <View style={styles.amountWrap}>
+                <TextInput style={[styles.amountInput, { flex: 1 }]} keyboardType="number-pad" value={periodDayInput} onChangeText={setPeriodDayInput} placeholder="1" placeholderTextColor={colors.textMuted} selectTextOnFocus autoFocus />
+              </View>
+              <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8, lineHeight: 18 }}>
+                Enter a day between 1 and 28.{'\n'}Current period: {rangeLabel}
+              </Text>
+              <TouchableOpacity style={[styles.primaryBtn, { marginTop: 24 }]} onPress={savePeriodDay}>
+                <Text style={styles.primaryBtnTxt}>Save</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
+    </>
   );
 }
 
 // ─── Main screen ─────────────────────────────────────────────────────────────
 export default function DashboardScreen() {
-  const [data, setData]               = useState<AppData | null>(null);
-  const [tab, setTab]                 = useState<Tab>('overview');
-  const [activeCardIdx, setActive]    = useState(0);
-  const [showSettings, setSettings]   = useState(false);
-  const [showAllTx, setShowAllTx]     = useState(false);
-  const [showAddPot, setShowAddPot]   = useState(false);
-  const [showManage, setShowManage]   = useState(false);
+  const [data,          setData]          = useState<AppData | null>(null);
+  const [tab,           setTab]           = useState<Tab>('overview');
+  const [activeCardIdx, setActive]        = useState(0);
+  const [showSettings,   setShowSettings]  = useState(false);
+  const [showAllTx,      setShowAllTx]     = useState(false);
+  const [showCardDetail, setShowCardDetail]= useState(false);
+  const [detailCard,     setDetailCard]    = useState<CardItem | null>(null);
+  const [showBudgetForm, setShowBudgetForm]= useState(false);
+  const [editingEnv,    setEditingEnv]    = useState<Envelope | undefined>(undefined);
+  const [showExpense,   setShowExpense]   = useState(false);
 
   const scrollY = useScrollY();
+  const insets  = useSafeAreaInsets();
   useFocusEffect(useCallback(() => { loadData().then(setData); }, []));
+
+  async function reloadData() { const d = await loadData(); setData(d); }
+
   if (!data) return null;
 
   const { settings, envelopes, savingsPots } = data;
@@ -458,8 +662,8 @@ export default function DashboardScreen() {
   const pinnedIds  = settings.dashboardPots ?? [];
   const pinnedPots = pinnedIds.map(id => savingsPots.find(p => p.id === id)).filter(Boolean) as SavingsPot[];
   const cards: CardItem[] = [{ kind: 'wise' }, { kind: 'cash' }, ...pinnedPots.map(pot => ({ kind: 'pot' as const, pot }))];
-  const safeIdx = Math.min(activeCardIdx, cards.length - 1);
-  const curCard = cards[safeIdx];
+  const safeIdx  = Math.min(activeCardIdx, cards.length - 1);
+  const curCard  = cards[safeIdx];
   const curTitle = curCard.kind === 'pot' ? curCard.pot.name
     : curCard.kind === 'wise' ? (settings.wiseName ?? 'Wise') : (settings.cashName ?? 'Cash');
 
@@ -470,68 +674,63 @@ export default function DashboardScreen() {
   const filteredTx: RichTx[] = curCard.kind === 'wise' ? allTx.filter(t => t.account === 'Wise')
     : curCard.kind === 'cash' ? allTx.filter(t => t.account === 'Cash') : [];
 
-  // Monthly spent per account (for card budget bars)
-  const monthStart       = thisMonthStart();
-  const wiseMonthlySpent = allTx
-    .filter(t => t.account === 'Wise' && new Date(t.date) >= monthStart)
-    .reduce((s, t) => s + (t.currency === 'MXN' ? t.amount / rate : t.amount), 0);
-  const cashMonthlySpent = allTx
-    .filter(t => t.account === 'Cash' && new Date(t.date) >= monthStart)
-    .reduce((s, t) => s + (t.currency === 'EUR' ? t.amount * rate : t.amount), 0);
-
-  function getMonthlySpent(card: CardItem): number {
-    if (card.kind === 'wise') return wiseMonthlySpent;
-    if (card.kind === 'cash') return cashMonthlySpent;
-    return 0;
-  }
-
   async function updateSettings(s: typeof settings) {
     const next = { ...data!, settings: s };
     setData(next);
     await saveData(next);
   }
-
-  async function handleTogglePot(id: string) {
-    const cur = settings.dashboardPots ?? [];
-    await updateSettings({ ...settings, dashboardPots: cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id] });
-  }
-
   async function handleManageSave(updates: Partial<AppSettings>) {
     await updateSettings({ ...settings, ...updates });
   }
 
   const initials    = getInitials(settings.ownerName ?? 'SM');
   const avatarColor = settings.avatarColor ?? colors.accent;
-  const displayName = settings.displayName ?? 'Mangalie Family';
-  const monthLabel  = new Date(settings.currentMonth + '-01')
-    .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+  const totalBalanceMXN = toMXN(settings.wiseBalanceEUR ?? 0, rate) + (settings.cashBalanceMXN ?? 0);
+
+  // Header occupies: paddingTop(insets.top) + avatar(40) + paddingBottom(14)
+  const HEADER_H = insets.top + 54;
 
   return (
     <>
-      <SafeAreaView style={styles.container}>
+      <View style={styles.container}>
+
+        {/* ── Transparent sticky header — absolutely positioned ── */}
+        <View style={[styles.stickyHeader, { paddingTop: insets.top }]}>
+          <TouchableOpacity
+            style={[styles.avatarBtn, { backgroundColor: avatarColor }]}
+            onPress={() => setShowSettings(true)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.avatarTxt}>{initials}</Text>
+          </TouchableOpacity>
+        </View>
+
         <Animated.ScrollView
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={[styles.scroll, { paddingTop: HEADER_H + 16 }]}
           showsVerticalScrollIndicator={false}
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+            { useNativeDriver: true },
+          )}
           scrollEventThrottle={16}
         >
-          {/* ── Header ── */}
-          <View style={styles.headerRow}>
-            <View>
-              <Text style={styles.name}>{displayName}</Text>
-              <Text style={styles.month}>{monthLabel}</Text>
-            </View>
-            <TouchableOpacity style={[styles.avatarBtn, { backgroundColor: avatarColor }]}
-              onPress={() => setSettings(true)} activeOpacity={0.8}>
-              <Text style={styles.avatarTxt}>{initials}</Text>
-            </TouchableOpacity>
+          {/* ── Balance hero ─────────────────────────────────── */}
+          <View style={styles.balanceSection}>
+            <Text style={styles.balanceLabel}>Total balance</Text>
+            <Text style={styles.balanceAmount}>{formatMXN(totalBalanceMXN)}</Text>
           </View>
 
-          {/* ── Tab pills ── */}
+          {/* ── Tab selector ───────────────────────────────── */}
           <View style={styles.tabRow}>
             {(['overview', 'budget'] as const).map(t => (
-              <TouchableOpacity key={t} style={[styles.tabPill, tab === t && styles.tabPillOn]} onPress={() => setTab(t)}>
-                <Text style={[styles.tabPillTxt, tab === t && styles.tabPillTxtOn]}>
+              <TouchableOpacity
+                key={t}
+                style={[styles.tabPill, tab === t && styles.tabPillActive]}
+                onPress={() => setTab(t)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.tabTxt, tab === t && styles.tabTxtActive]}>
                   {t.charAt(0).toUpperCase() + t.slice(1)}
                 </Text>
               </TouchableOpacity>
@@ -540,24 +739,29 @@ export default function DashboardScreen() {
 
           {tab === 'overview' ? (
             <>
-              {/* ── Card carousel ── */}
-              <View style={{ marginHorizontal: -20 }}>
+              {/* ── Card carousel ─────────────────────────── */}
+              <View style={styles.carouselWrap}>
                 <ScrollView
                   horizontal
                   snapToInterval={SNAP}
                   decelerationRate="fast"
                   showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ paddingLeft: 20, paddingRight: 8, paddingTop: 4, paddingBottom: 4 }}
-                  onMomentumScrollEnd={e => setActive(Math.round(e.nativeEvent.contentOffset.x / SNAP))}
+                  contentContainerStyle={styles.carouselContent}
+                  onMomentumScrollEnd={e =>
+                    setActive(Math.round(e.nativeEvent.contentOffset.x / SNAP))
+                  }
                 >
                   {cards.map((card, i) => (
-                    <View key={i} style={{ marginRight: CARD_GAP }}>
-                      <AccountCardView card={card} settings={settings} rate={rate} monthlySpent={getMonthlySpent(card)} />
-                    </View>
+                    <TouchableOpacity
+                      key={i}
+                      style={{ marginRight: CARD_GAP }}
+                      activeOpacity={0.92}
+                      onPress={() => { setDetailCard(card); setShowCardDetail(true); }}
+                    >
+                      <AccountCardView card={card} settings={settings} rate={rate} />
+                    </TouchableOpacity>
                   ))}
                 </ScrollView>
-
-                {/* Dot indicators */}
                 <View style={styles.dotsRow}>
                   {cards.map((_, i) => (
                     <View key={i} style={[styles.dot, i === safeIdx && styles.dotActive]} />
@@ -565,230 +769,209 @@ export default function DashboardScreen() {
                 </View>
               </View>
 
-              {/* ── Action row ── */}
-              <View style={styles.actRow}>
-                {/* Add account */}
-                <TouchableOpacity style={styles.actBtn} onPress={() => setShowAddPot(true)}>
-                  <View style={styles.actIcon}><Text style={styles.actIconTxt}>+</Text></View>
-                  <Text style={styles.actLabel}>Add account</Text>
-                </TouchableOpacity>
-
-                {/* Manage — opens edit sheet for current card */}
-                <TouchableOpacity style={styles.actBtn} onPress={() => setShowManage(true)}>
-                  <View style={styles.actIcon}><Text style={styles.actIconDots}>···</Text></View>
-                  <Text style={styles.actLabel}>Manage</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.divider} />
-
-              {/* ── Recent transactions ── */}
-              <View style={styles.sectionHdr}>
-                <Text style={styles.sectionTitle}>Recent transactions</Text>
-                {filteredTx.length > 3 ? (
-                  <TouchableOpacity onPress={() => setShowAllTx(true)}>
-                    <Text style={styles.seeAll}>See all ›</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-
-              {filteredTx.length === 0 ? (
-                <Text style={styles.emptyMsg}>No {curTitle} transactions yet</Text>
-              ) : (
-                <>
-                  {filteredTx.slice(0, 3).map(tx => <TxRow key={tx.id} tx={tx} rate={rate} />)}
-                  {filteredTx.length > 3 ? (
-                    <TouchableOpacity style={styles.seeAllBtn} onPress={() => setShowAllTx(true)}>
-                      <Text style={styles.seeAllBtnTxt}>See all {filteredTx.length} transactions ›</Text>
+              {/* ── Transactions ──────────────────────────── */}
+              <View style={styles.txSection}>
+                <View style={styles.sectionHdr}>
+                  <Text style={styles.sectionTitle}>Transactions</Text>
+                  {filteredTx.length > 0 && (
+                    <TouchableOpacity onPress={() => setShowAllTx(true)} activeOpacity={0.7}>
+                      <Text style={styles.seeAll}>See all</Text>
                     </TouchableOpacity>
-                  ) : null}
-                </>
-              )}
+                  )}
+                </View>
+                {filteredTx.length === 0
+                  ? <Text style={styles.emptyMsg}>No {curTitle} transactions yet</Text>
+                  : filteredTx.slice(0, 5).map(tx => <TxRow key={tx.id} tx={tx} rate={rate} />)
+                }
+              </View>
             </>
           ) : (
-            <>
-              {/* ── Budget tab ── */}
-              <Text style={styles.budgetHdr}>Budget overview</Text>
-              {envelopes.length === 0 ? (
-                <Text style={styles.emptyMsg}>No envelopes yet — go to the Envelopes tab to create one</Text>
-              ) : envelopes.map(env => {
-                const period = env.period ?? 'monthly';
-                const start  = periodStartOf(period);
-                const spent  = env.transactions
-                  .filter(t => new Date(t.date) >= start)
-                  .reduce((s, t) => s + (t.currency === 'MXN' ? t.amount / rate : t.amount), 0);
-                const remaining = env.budgetEUR - spent;
-                const progress  = env.budgetEUR > 0 ? spent / env.budgetEUR : 0;
-                const pLabel    = period === 'daily' ? 'Daily' : period === 'weekly' ? 'Weekly' : 'Monthly';
-                return (
-                  <View key={env.id} style={styles.envCard}>
-                    <BlurView intensity={40} tint="light" style={styles.envCardBlur}>
-                      <View style={styles.envCardInner}>
-                        <View style={styles.envHdr}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.envName}>{env.name}</Text>
-                            {env.category ? <Text style={styles.envCat}>{env.category}</Text> : null}
-                          </View>
-                          <View style={styles.envPeriodBadge}><Text style={styles.envPeriodTxt}>{pLabel}</Text></View>
-                        </View>
-                        <Text style={[styles.envLeft, remaining < 0 && { color: colors.expense }]}>
-                          {remaining >= 0 ? `${formatEUR(remaining)} left` : `${formatEUR(Math.abs(remaining))} over`}
-                        </Text>
-                        <ProgressBar progress={progress} />
-                        <View style={styles.envFooter}>
-                          <Text style={styles.envSub}>{formatEUR(spent)} spent</Text>
-                          <Text style={styles.envSub}>{formatEUR(env.budgetEUR)} budget</Text>
-                        </View>
-                      </View>
-                    </BlurView>
-                  </View>
-                );
-              })}
-            </>
+            <BudgetTab
+              data={data}
+              rate={rate}
+              onManageEnvelope={env => { setEditingEnv(env); setShowBudgetForm(true); }}
+              onAddEnvelope={() => { setEditingEnv(undefined); setShowBudgetForm(true); }}
+              onReload={reloadData}
+            />
           )}
         </Animated.ScrollView>
-      </SafeAreaView>
 
-      <SlideModal visible={showSettings} onHide={() => setSettings(false)}>
-        <SettingsScreen onClose={() => setSettings(false)} />
+        {/* FAB */}
+        <TouchableOpacity
+          style={[styles.fab, { bottom: insets.bottom + 28 }]}
+          activeOpacity={0.85}
+          onPress={() => setShowExpense(true)}
+        >
+          <Text style={styles.fabTxt}>+</Text>
+        </TouchableOpacity>
+      </View>
+
+      <QuickAddModal visible={showExpense} onClose={() => setShowExpense(false)} onSaved={reloadData} />
+      <EnvelopeFormSheet visible={showBudgetForm} onClose={() => setShowBudgetForm(false)} onSaved={reloadData} initial={editingEnv} />
+      <SlideModal visible={showSettings} onHide={() => setShowSettings(false)}>
+        <SettingsScreen onClose={() => setShowSettings(false)} />
       </SlideModal>
-
-      <AllTransactionsModal
-        visible={showAllTx} onClose={() => setShowAllTx(false)}
-        title={`${curTitle} transactions`} txs={filteredTx} rate={rate}
-      />
-
-      <AddPotSheet
-        visible={showAddPot} onClose={() => setShowAddPot(false)}
-        pots={savingsPots} pinnedIds={pinnedIds} onToggle={handleTogglePot}
-      />
-
-      {/* Manage: opens edit for currently active card */}
-      <ManageCardSheet
-        visible={showManage}
-        onClose={() => setShowManage(false)}
-        card={showManage ? curCard : null}
-        settings={settings}
-        onSave={handleManageSave}
-      />
+      <AllTransactionsModal visible={showAllTx} onClose={() => setShowAllTx(false)}
+        title={`${curTitle} transactions`} txs={filteredTx} rate={rate} />
+      <CardDetailSheet visible={showCardDetail} onClose={() => setShowCardDetail(false)}
+        card={detailCard} settings={settings} appData={data} onSave={handleManageSave} />
     </>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scroll:    { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 130 },
+  container: { flex: 1, backgroundColor: 'transparent' },
+  scroll:    { paddingHorizontal: 24, paddingTop: 4, paddingBottom: 120 },
 
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-  name:      { ...type.title, color: colors.text, marginBottom: 2 },
-  month:     { ...type.sub, color: colors.textSub },
-  avatarBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 6, elevation: 4 },
-  avatarTxt: { fontSize: 14, fontWeight: '700', color: '#fff', letterSpacing: 0.5 },
-
-  tabRow:      { flexDirection: 'row', gap: 10, marginBottom: 20 },
-  tabPill:     { paddingHorizontal: 22, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.78)', borderWidth: 1.5, borderColor: colors.glassBorder },
-  tabPillOn:   { backgroundColor: colors.accent, borderColor: colors.accent },
-  tabPillTxt:  { ...type.body, fontWeight: '600', color: colors.textSub },
-  tabPillTxtOn:{ color: '#fff' },
-
-  // Full-gradient card (original design)
-  card: {
-    height: CARD_H,
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-    shadowColor: '#5A1C04',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 20,
-    elevation: 6,
+  // ── Sticky header — absolute, transparent ──────────
+  stickyHeader: {
+    position: 'absolute', top: 0, left: 0, right: 0,
+    zIndex: 10,
+    paddingHorizontal: 24,
+    paddingBottom: 14,
+    backgroundColor: 'transparent',
   },
-  cardInner:    { flex: 1, padding: 18 },
-  cardTopRow:   { flexDirection: 'row', alignItems: 'flex-start' },
-  cardTitle:    { flex: 1, fontSize: 17, fontWeight: '600', color: '#fff', letterSpacing: -0.2 },
-  cardLogo:     { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.22)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center' },
-  cardLogoChar: { fontSize: 15, fontWeight: '700', color: '#fff' },
-  cardBadge:    { marginTop: 8, alignSelf: 'flex-start', backgroundColor: 'rgba(0,0,0,0.22)', borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 3 },
-  cardBadgeTxt: { fontSize: 9, fontWeight: '700', color: 'rgba(255,255,255,0.88)', letterSpacing: 0.8 },
-  cardBudgetBar:  { height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' },
-  cardBudgetFill: { height: '100%', borderRadius: 1 },
-  cardBudgetLbl:  { fontSize: 9, color: 'rgba(255,255,255,0.60)', marginTop: 3 },
-  cardBalance:    { fontSize: 36, fontWeight: '300', color: '#fff', letterSpacing: -0.8 },
-  cardBalanceSub: { fontSize: 13, color: 'rgba(255,255,255,0.70)', marginTop: 3 },
+  avatarBtn:  { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  avatarTxt:  { fontFamily: fonts.bold, fontSize: 13, color: '#fff', letterSpacing: 0.5 },
 
-  // Dots
-  dotsRow:   { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 14, marginBottom: 0, paddingBottom: 14 },
-  dot:       { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(44,18,6,0.18)' },
-  dotActive: { backgroundColor: colors.accent, width: 18, borderRadius: 3 },
+  // ── Balance hero ───────────────────────────────────
+  balanceSection: { paddingBottom: 24 },
+  balanceLabel:   { fontFamily: fonts.regular, fontSize: 13, lineHeight: 16, color: colors.textMuted, marginBottom: 4 },
+  balanceAmount:  { fontFamily: fonts.semiBold, fontSize: 22, lineHeight: 28, color: colors.text, letterSpacing: -0.4 },
 
-  // Action row (minimal — no gear icon)
-  actRow:       { flexDirection: 'row', marginTop: 20, marginBottom: 4, gap: 24 },
-  actBtn:       { alignItems: 'center', gap: 6 },
-  actIcon:      { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.85)', borderWidth: 1.5, borderColor: colors.glassBorder, alignItems: 'center', justifyContent: 'center', ...shadow.glass },
-  actIconTxt:   { fontSize: 26, color: colors.accent, lineHeight: 32, fontWeight: '300' },
-  actIconDots:  { fontSize: 18, color: colors.accent, letterSpacing: 2, fontWeight: '600', lineHeight: 24 },
-  actLabel:     { fontSize: 11, color: colors.textSub, fontWeight: '500' },
+  // ── Tab selector ──────────────────────────────────
+  tabRow:        { flexDirection: 'row', gap: 8, paddingBottom: 20 },
+  tabPill:       { paddingHorizontal: 18, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  tabPillActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  tabTxt:        { fontFamily: fonts.semiBold, fontSize: 13, lineHeight: 18, color: colors.textMuted },
+  tabTxtActive:  { color: '#fff' },
 
-  divider:     { height: 1, backgroundColor: colors.divider, marginVertical: 20 },
-  sectionHdr:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  sectionTitle:{ ...type.heading, color: colors.text },
-  seeAll:      { ...type.sub, color: colors.accent, fontWeight: '600' },
-  seeAllBtn:   { alignItems: 'center', paddingVertical: 16 },
-  seeAllBtnTxt:{ ...type.sub, color: colors.accent, fontWeight: '500' },
+  // ── Card carousel ─────────────────────────────────
+  carouselWrap:    { marginHorizontal: -24, marginBottom: 32 },
+  carouselContent: { paddingLeft: 24, paddingRight: 12, paddingVertical: 4 },
+  card: {
+    height: CARD_H, borderRadius: 22, overflow: 'hidden',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)',
+    ...shadow.card,
+  },
+  cardGlassEdge:  { position: 'absolute', top: 0, left: 0, right: 0, height: 1, backgroundColor: 'rgba(255,255,255,0.45)' },
+  cardInner:      { flex: 1, padding: 20 },
+  cardTopRow:     { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+  // All card text: thin, uppercase, letter-spaced — etched-into-glass aesthetic
+  cardBrand: {
+    fontFamily: fonts.regular, fontSize: 11, color: 'rgba(255,255,255,0.70)',
+    letterSpacing: 2.5, textTransform: 'uppercase',
+    textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6,
+  },
+  cardBalance: {
+    fontFamily: fonts.regular, fontSize: 26, lineHeight: 32, color: 'rgba(255,255,255,0.72)',
+    letterSpacing: 1.0,
+    textShadowColor: 'rgba(0,0,0,0.50)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 8,
+  },
+  cardBalanceSub: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 15, color: 'rgba(255,255,255,0.35)', marginTop: 4, letterSpacing: 0.5 },
+  cardBottomRow:  { flexDirection: 'row', gap: 24 },
+  cardInfoCol:    { gap: 3 },
+  cardInfoLabel: {
+    fontFamily: fonts.regular, fontSize: 8, color: 'rgba(255,255,255,0.30)',
+    letterSpacing: 1.2, textTransform: 'uppercase',
+    textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+  },
+  cardInfoValue: {
+    fontFamily: fonts.regular, fontSize: 11, lineHeight: 16, color: 'rgba(255,255,255,0.62)',
+    letterSpacing: 1.0, textTransform: 'uppercase',
+    textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
+  },
+  dotsRow:        { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 14 },
+  dot:            { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.20)' },
+  dotActive:      { backgroundColor: colors.accent, width: 20, borderRadius: 3 },
 
-  // Transaction row
-  txRow:      { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  // ── Transactions ──────────────────────────────────
+  txSection:    { paddingTop: 4 },
+  sectionHdr:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  sectionTitle: { fontFamily: fonts.semiBold, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, color: colors.text },
+  seeAll:       { fontFamily: fonts.semiBold, fontSize: 15, lineHeight: 20, color: colors.accent },
+
+  txRow:      { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 12 },
   mavWrap:    { alignItems: 'center', justifyContent: 'center' },
-  mavLetter:  { fontWeight: '700', color: '#fff' },
-  txMerchant: { ...type.body, fontWeight: '500', color: colors.text },
-  txMeta:     { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  txAmt:      { ...type.body, fontWeight: '500', color: colors.text },
-  txAmtSub:   { fontSize: 11, color: colors.textMuted, marginTop: 1, textAlign: 'right' },
-  emptyMsg:   { ...type.body, color: colors.textMuted, textAlign: 'center', marginTop: 36, lineHeight: 24 },
+  mavLetter:  { fontFamily: fonts.bold, color: '#fff' },
+  txMerchant: { fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.text, letterSpacing: -0.2 },
+  txMeta:     { fontFamily: fonts.regular,  fontSize: 13, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
+  txAmt:      { fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.text, letterSpacing: -0.2 },
+  txAmtSub:   { fontFamily: fonts.regular,  fontSize: 12, lineHeight: 16, color: colors.textMuted, marginTop: 1, textAlign: 'right' },
+  emptyMsg:   { fontFamily: fonts.regular,  fontSize: 15, lineHeight: 22, color: colors.textMuted, textAlign: 'center', paddingTop: 40 },
 
-  // Budget tab
-  budgetHdr:    { ...type.heading, color: colors.text, marginBottom: 16 },
-  envCard:      { borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1.5, borderColor: colors.glassBorder, marginBottom: 10, ...shadow.glass },
-  envCardBlur:  { width: '100%' },
-  envCardInner: { backgroundColor: colors.glass, padding: 18 },
-  envHdr:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 },
-  envName:      { ...type.heading, color: colors.text },
-  envCat:       { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  envPeriodBadge:{ backgroundColor: 'rgba(192,88,26,0.10)', borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 3 },
-  envPeriodTxt: { fontSize: 10, fontWeight: '600', color: colors.accent, letterSpacing: 0.4, textTransform: 'uppercase' },
-  envLeft:      { ...type.sub, color: colors.textSub },
-  envFooter:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  envSub:       { fontSize: 12, color: colors.textMuted },
+  // ── Budget tab ────────────────────────────────────
+  cleoCard:       { backgroundColor: '#47201C', borderRadius: radius.xl, padding: 24, marginBottom: 16, shadowColor: '#47201C', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.22, shadowRadius: 18, elevation: 6 },
+  cleoCardHdr:    { marginBottom: 20 },
+  cleoCardTitle:  { fontFamily: fonts.bold,    fontSize: 20, lineHeight: 26, color: '#fff', letterSpacing: -0.3 },
+  cleoCardPeriod: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.55)', marginTop: 4 },
+  cleoBigAmtSub:  { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.50)', marginBottom: 16 },
+  cleoCellRow:    { flexDirection: 'row', marginBottom: 20 },
+  cleoCell:       { flex: 1, alignItems: 'center', paddingVertical: 16, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: radius.md },
+  cleoCellDivider:{ width: 10 },
+  cleoCellLabel:  { fontFamily: fonts.medium, fontSize: 11, lineHeight: 14, color: 'rgba(255,255,255,0.55)', marginTop: 4 },
+  cleoBtn:        { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: radius.pill, paddingVertical: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.20)' },
+  cleoBtnTxt:     { fontFamily: fonts.semiBold, fontSize: 15, lineHeight: 22, color: '#fff' },
 
-  // Modals
+  envCard:       { borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1.5, borderColor: colors.glassBorder, marginBottom: 12, ...shadow.glass },
+  envCardBlur:   { width: '100%' },
+  envCardInner:  { backgroundColor: colors.glass, padding: 20 },
+  envHdr:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
+  envName:       { fontFamily: fonts.semiBold, fontSize: 17, lineHeight: 24, letterSpacing: -0.1, color: colors.text },
+  envCat:        { fontFamily: fonts.regular,  fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: 2 },
+  envPeriodBadge:{ backgroundColor: 'rgba(192,88,26,0.10)', borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 },
+  envPeriodTxt:  { fontFamily: fonts.semiBold, fontSize: 10, lineHeight: 14, color: colors.accent, letterSpacing: 0.5, textTransform: 'uppercase' },
+  envLeft:       { fontFamily: fonts.regular,  fontSize: 14, lineHeight: 20, color: colors.textSub },
+  envFooter:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  envSub:        { fontFamily: fonts.regular,  fontSize: 12, lineHeight: 16, color: colors.textMuted },
+
+  // ── FAB ───────────────────────────────────────────
+  fab:    { position: 'absolute', right: 24, width: 52, height: 52, borderRadius: 26, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.45, shadowRadius: 14, elevation: 8 },
+  fabTxt: { fontFamily: fonts.regular, fontSize: 30, lineHeight: 36, color: '#fff' },
+
+  // ── Card detail sheet ─────────────────────────────
+  detailCardWrap:    { paddingHorizontal: 24, paddingVertical: 32, alignItems: 'center' },
+  manageSectionHdr:  { paddingHorizontal: 24, paddingTop: 4, paddingBottom: 0 },
+  manageSectionTitle:{ fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.text, marginBottom: 6 },
+  manageSectionLine: { height: 1, backgroundColor: colors.divider },
+  manageRow:         { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 24, gap: 16 },
+  manageRowDivider:  { height: 1, backgroundColor: colors.divider, marginLeft: 24 + 36 + 16 },
+  manageIconWrap:    { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  manageRowLabel:    { flex: 1, fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, color: colors.text },
+  manageChevron:     { fontFamily: fonts.regular, fontSize: 20, lineHeight: 24, color: colors.textMuted },
+
+  // ── Shared / Modals ───────────────────────────────
+  divider:       { height: 1, backgroundColor: colors.divider, marginVertical: 24 },
   modalBg:       { flex: 1, backgroundColor: colors.bg },
-  sectionDateHdr:{ ...type.label, color: colors.textMuted, paddingTop: 20, paddingBottom: 8 },
+  sectionDateHdr:{ fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0.4, textTransform: 'uppercase', color: colors.textMuted, paddingTop: 20, paddingBottom: 8 },
 
   potRow:    { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.glass, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.glassBorder, padding: 16 },
   potRowOn:  { borderColor: colors.accent },
-  potName:   { ...type.body, fontWeight: '500', color: colors.text },
-  potSub:    { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  potCheck:  { fontSize: 22, color: colors.textMuted, marginLeft: 12 },
+  potName:   { fontFamily: fonts.medium,  fontSize: 16, lineHeight: 22, color: colors.text },
+  potSub:    { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: 2 },
+  potCheck:  { fontFamily: fonts.regular, fontSize: 22, color: colors.textMuted, marginLeft: 12 },
   potCheckOn:{ color: colors.accent },
 
-  // ManageCardSheet form — identical style to Add Expense / EnvelopesScreen form
-  formScroll: { padding: 20, paddingBottom: 60, gap: 4 },
-  formLabel:  { ...type.label, color: colors.textSub, marginTop: 14, marginBottom: 6 },
-  optional:   { ...type.label, color: colors.textMuted, textTransform: 'none' as const, letterSpacing: 0 },
-  input: {
-    borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
-    padding: 14, ...type.body, color: colors.text, backgroundColor: colors.inputBg,
-  },
-  pillRow:    { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill:       { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg },
-  pillOn:     { backgroundColor: colors.accent, borderColor: colors.accent },
-  pillTxt:    { ...type.body, fontWeight: '500', color: colors.textSub },
-  pillTxtOn:  { color: '#fff' },
-  amountRow:  { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  amountWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14 },
-  currSymbol: { ...type.body, fontWeight: '600', color: colors.textSub, marginRight: 6 },
-  amountInput:{ flex: 1, paddingVertical: 14, fontSize: 22, fontWeight: '500', color: colors.text },
-  currToggle: { flexDirection: 'column', gap: 4 },
-  primaryBtn:    { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center', marginTop: 12 },
-  primaryBtnTxt: { ...type.body, fontWeight: '600', color: '#fff', fontSize: 16 },
+  swatchRow:    { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  swatch:       { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  swatchActive: { borderWidth: 2.5, borderColor: '#fff' },
+  swatchCheck:  { width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
+
+  formScroll:    { padding: 24, paddingBottom: 60, gap: 4 },
+  formLabel:     { ...type.label, color: colors.textSub, marginTop: 16, marginBottom: 8 },
+  input:         { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 14, ...type.body, color: colors.text, backgroundColor: colors.inputBg },
+  pillRow:       { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pill:          { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg },
+  pillOn:        { backgroundColor: colors.accent, borderColor: colors.accent },
+  pillTxt:       { fontFamily: fonts.medium,   fontSize: 16, lineHeight: 22, color: colors.textSub },
+  pillTxtOn:     { color: '#fff' },
+  amountRow:     { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  amountWrap:    { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14 },
+  currSymbol:    { fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.textSub, marginRight: 6 },
+  amountInput:   { flex: 1, paddingVertical: 14, fontFamily: fonts.medium, fontSize: 22, color: colors.text },
+  currToggle:    { flexDirection: 'column', gap: 4 },
+  primaryBtn:    { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center', marginTop: 16 },
+  primaryBtnTxt: { fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: '#fff' },
+  balanceHint:   { fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: colors.accent, marginTop: 8 },
 });

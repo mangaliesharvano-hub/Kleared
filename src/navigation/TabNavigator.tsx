@@ -1,171 +1,103 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet,
+  View, TouchableOpacity, StyleSheet,
   Platform, Animated, Dimensions,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import DashboardScreen from '../screens/DashboardScreen';
-import EnvelopesScreen from '../screens/EnvelopesScreen';
-import FixedScreen     from '../screens/FixedScreen';
-import SavingsScreen   from '../screens/SavingsScreen';
-
-import QuickAddModal   from '../components/QuickAddModal';
-import { colors } from '../theme';
+import AskKleanScreen  from '../screens/AskKleanScreen';
+import FundsScreen     from '../screens/FundsScreen';
+import { colors, fonts } from '../theme';
 
 const Tab = createBottomTabNavigator();
 const { width: W } = Dimensions.get('window');
 
-const LEFT_TABS  = [
-  { name: 'Dashboard', icon: '⌂' },
-  { name: 'Envelopes', icon: '❑' },
+const HOME_PATH =
+  'M 23.951172 4 A 1.50015 1.50015 0 0 0 23.072266 4.3222656 ' +
+  'L 8.859375 15.519531 C 7.0554772 16.941163 6 19.113506 6 21.410156 ' +
+  'L 6 40.5 C 6 41.863594 7.1364058 43 8.5 43 L 18.5 43 ' +
+  'C 19.863594 43 21 41.863594 21 40.5 L 21 30.5 ' +
+  'C 21 30.204955 21.204955 30 21.5 30 L 26.5 30 ' +
+  'C 26.795045 30 27 30.204955 27 30.5 L 27 40.5 ' +
+  'C 27 41.863594 28.136406 43 29.5 43 L 39.5 43 ' +
+  'C 40.863594 43 42 41.863594 42 40.5 L 42 21.410156 ' +
+  'C 42 19.113506 40.944523 16.941163 39.140625 15.519531 ' +
+  'L 24.927734 4.3222656 A 1.50015 1.50015 0 0 0 23.951172 4 z ' +
+  'M 24 7.4101562 L 37.285156 17.876953 ' +
+  'C 38.369258 18.731322 39 20.030807 39 21.410156 L 39 40 L 30 40 ' +
+  'L 30 30.5 C 30 28.585045 28.414955 27 26.5 27 L 21.5 27 ' +
+  'C 19.585045 27 18 28.585045 18 30.5 L 18 40 L 9 40 ' +
+  'L 9 21.410156 C 9 20.030807 9.6307412 18.731322 10.714844 17.876953 ' +
+  'L 24 7.4101562 z';
+
+const NAV_TABS: { name: string; label: string; slot: number; svgPath?: string; svgViewBox?: string; icon?: string }[] = [
+  { name: 'Dashboard', label: 'Spend',     slot: 0, svgPath: HOME_PATH, svgViewBox: '0 0 48 48' },
+  { name: 'AskKlean',  label: 'Ask Klean', slot: 1, icon: '✶' },
+  { name: 'Funds',     label: 'Funds',     slot: 2, icon: '◈' },
 ];
-const RIGHT_TABS = [
-  { name: 'Fixed',   icon: '◉' },
-  { name: 'Savings', icon: '◈' },
-];
 
-// Map route name → display index (0-3) for indicator positioning
-// Settings is not in the tab bar — accessed via avatar button
-const ROUTE_IDX: Record<string, number> = {
-  Dashboard: 0, Envelopes: 1, Fixed: 2, Savings: 3,
-};
+const ROUTE_SLOT: Record<string, number> = { Dashboard: 0, AskKlean: 1, Funds: 2 };
 
-// ─── Geometry ─────────────────────────────────────────────────────────────────
-const BTN_R         = 28;
-const PADDING       = 12;
-const ARCH_R        = BTN_R + PADDING;      // 40 — arch circle radius
-const BTN_BELOW_BAR = 12;                   // button centre above bar when arch open
-const ARCH_HW       = Math.sqrt(ARCH_R * ARCH_R - BTN_BELOW_BAR * BTN_BELOW_BAR); // ≈ 38.2
-const TOP_MARGIN    = 10;
-const ARCH_H        = (ARCH_R - BTN_BELOW_BAR) + TOP_MARGIN;  // 38
+const BAR_H      = 72;
+const SAFE_BOT   = Platform.OS === 'ios' ? 34 : 14;
+const WRAPPER_H  = BAR_H + SAFE_BOT;
+const SLOT_W     = W / 3;
+const INDICATOR_W = 20;
 
-const BAR_H         = 68;
-const BAR_MARGIN    = 16;
-const BAR_CORNER    = 28;
-const SAFE_BOT      = Platform.OS === 'ios' ? 34 : 14;
-const WRAPPER_H     = ARCH_H + BAR_H + SAFE_BOT;
-const PILL_BOT      = ARCH_H + BAR_H;
-
-// Button sits flush-centred in pill when arch is closed, rises to arch when open
-const BTN_TOP_FLAT  = ARCH_H + (BAR_H - BTN_R * 2) / 2;  // centred in pill
-const BTN_TOP_ARCH  = ARCH_H + BTN_BELOW_BAR - BTN_R;     // elevated
-const BTN_RISE      = BTN_TOP_FLAT - BTN_TOP_ARCH;         // pixels it travels up
-
-// Indicator x positions (centre of each tab in screen coords)
-const BAR_INNER_W   = W - 2 * (BAR_MARGIN + 4);
-const GAP_W         = ARCH_HW * 2 + 16;
-const TAB_W         = (BAR_INNER_W - GAP_W) / 4;
-const INDICATOR_W   = 20;
-
-function tabCenterX(idx: number): number {
-  const left = BAR_MARGIN + 4;
-  if (idx < 2) return left + TAB_W * (idx + 0.5);
-  return left + TAB_W * 2 + GAP_W + TAB_W * (idx - 2 + 0.5);
+function slotCenterX(slot: number): number {
+  return SLOT_W * (slot + 0.5);
 }
 
-// ─── SVG pill + arch path ─────────────────────────────────────────────────────
-// progress 0 = flat pill, progress 1 = full mountain arch
-function buildPath(progress: number): string {
-  const cx  = W / 2;
-  const m   = BAR_MARGIN;
-  const r   = BAR_CORNER;
-  const bt  = ARCH_H;
-  const bot = PILL_BOT;
-  const ar  = BTN_R + progress * PADDING;
-  const hw  = progress < 0.02
-    ? 0
-    : Math.sqrt(Math.max(0, ar * ar - BTN_BELOW_BAR * BTN_BELOW_BAR));
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-  const parts: string[] = [`M${m + r},${bt}`];
-  if (hw >= 1) {
-    parts.push(`H${cx - hw}`);
-    parts.push(`A${ar},${ar},0,0,1,${cx + hw},${bt}`);
-  }
-  parts.push(
-    `H${W - m - r}`,
-    `A${r},${r},0,0,1,${W - m},${bt + r}`,
-    `V${bot - r}`,
-    `A${r},${r},0,0,1,${W - m - r},${bot}`,
-    `H${m + r}`,
-    `A${r},${r},0,0,1,${m},${bot - r}`,
-    `V${bt + r}`,
-    `A${r},${r},0,0,1,${m + r},${bt}`,
-    `Z`,
-  );
-  return parts.join(' ');
-}
-
-// ─── Single tab item with animated icon colour + scale ────────────────────────
 function TabItem({
-  icon, active, onPress, anim,
+  label, svgPath, svgViewBox, icon, active, onPress, anim,
 }: {
-  icon: string;
-  active: boolean;
-  onPress: () => void;
-  anim: Animated.Value;
+  label: string; svgPath?: string; svgViewBox?: string;
+  icon?: string; active: boolean; onPress: () => void; anim: Animated.Value;
 }) {
   useEffect(() => {
     Animated.spring(anim, {
       toValue: active ? 1 : 0,
       tension: 160, friction: 16,
-      useNativeDriver: false,   // colour interpolation requires JS driver
+      useNativeDriver: false,
     }).start();
   }, [active]);
 
-  const iconColor = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [colors.textMuted, colors.accent],
-  });
-  const iconScale = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 1.12],
-  });
+  const iconColor  = anim.interpolate({ inputRange: [0, 1], outputRange: [colors.textMuted, colors.accent] });
+  const iconScale  = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] });
+  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: [colors.textMuted, colors.accent] });
 
   return (
-    <TouchableOpacity style={styles.item} onPress={onPress} activeOpacity={0.7}>
-      <Animated.Text style={[styles.icon, { color: iconColor, transform: [{ scale: iconScale }] }]}>
-        {icon}
-      </Animated.Text>
+    <TouchableOpacity style={styles.tabItem} onPress={onPress} activeOpacity={0.7}>
+      <Animated.View style={{ alignItems: 'center', transform: [{ scale: iconScale }] }}>
+        {svgPath ? (
+          <Svg width={22} height={22} viewBox={svgViewBox ?? '0 0 48 48'}>
+            <AnimatedPath d={svgPath} fill={iconColor} />
+          </Svg>
+        ) : (
+          <Animated.Text style={[styles.tabIcon, { color: iconColor }]}>{icon}</Animated.Text>
+        )}
+        <Animated.Text style={[styles.tabLabel, { color: labelColor }]}>{label}</Animated.Text>
+      </Animated.View>
     </TouchableOpacity>
   );
 }
 
-// ─── Custom tab bar ───────────────────────────────────────────────────────────
 function CustomTabBar({ state, navigation }: BottomTabBarProps) {
-  const [showAdd, setShowAdd] = useState(false);
+  const activeRoute = state.routes[state.index]?.name ?? '';
+  const activeSlot  = ROUTE_SLOT[activeRoute] ?? -1;
 
-  // Arch + button rise
-  const archProgress  = useRef(new Animated.Value(0)).current;
-  const btnRise       = useRef(new Animated.Value(0)).current;
-  const btnScale      = useRef(new Animated.Value(1)).current;
-  const glowScale     = useRef(new Animated.Value(1)).current;
-  const glowOpacity   = useRef(new Animated.Value(0)).current;
-
-  // Live SVG path driven by archProgress
-  const [pathStr, setPathStr] = useState(() => buildPath(0));
-  useEffect(() => {
-    const id = archProgress.addListener(({ value }) => setPathStr(buildPath(value)));
-    return () => archProgress.removeListener(id);
-  }, [archProgress]);
-
-  // Button translateY: 0 when flat, -BTN_RISE when arch open
-  const btnTranslateY = btnRise.interpolate({
-    inputRange: [0, 1], outputRange: [0, -BTN_RISE],
-  });
-
-  // Sliding indicator
-  const activeRoute  = state.routes[state.index]?.name ?? '';
-  const displayIdx   = ROUTE_IDX[activeRoute] ?? -1;
-  const indicatorX   = useRef(new Animated.Value(tabCenterX(0))).current;
+  const indicatorX   = useRef(new Animated.Value(slotCenterX(0))).current;
   const indicatorOpa = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    if (displayIdx >= 0) {
+    if (activeSlot >= 0) {
       Animated.spring(indicatorX, {
-        toValue: tabCenterX(displayIdx),
+        toValue: slotCenterX(activeSlot),
         tension: 200, friction: 22,
         useNativeDriver: true,
       }).start();
@@ -173,147 +105,46 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
     } else {
       Animated.timing(indicatorOpa, { toValue: 0, duration: 150, useNativeDriver: true }).start();
     }
-  }, [displayIdx]);
+  }, [activeSlot]);
 
-  // Per-tab colour animations (4 nav tabs)
   const tabAnims = useRef(
-    Array.from({ length: 4 }, (_, i) => new Animated.Value(i === displayIdx ? 1 : 0))
+    NAV_TABS.map((t) => new Animated.Value(t.slot === activeSlot ? 1 : 0))
   ).current;
 
-  // Arch open / close
-  function openArch() {
-    Animated.spring(archProgress, { toValue: 1, tension: 130, friction: 9,  useNativeDriver: false }).start();
-    Animated.spring(btnRise,      { toValue: 1, tension: 130, friction: 9,  useNativeDriver: true  }).start();
-  }
-  function closeArch() {
-    Animated.spring(archProgress, { toValue: 0, tension: 110, friction: 12, useNativeDriver: false }).start();
-    Animated.spring(btnRise,      { toValue: 0, tension: 110, friction: 12, useNativeDriver: true  }).start();
-  }
-
-  function pressBtnIn() {
-    openArch();
-    Animated.timing(btnScale, { toValue: 0.88, duration: 55, useNativeDriver: true }).start();
-  }
-  function pressBtnOut() {
-    Animated.sequence([
-      Animated.timing(btnScale, { toValue: 1.18, duration: 110, useNativeDriver: true }),
-      Animated.spring(btnScale,  { toValue: 1,    tension: 220, friction: 10, useNativeDriver: true }),
-    ]).start();
-    glowScale.setValue(1);
-    glowOpacity.setValue(0.5);
-    Animated.parallel([
-      Animated.timing(glowScale,   { toValue: 1.8, duration: 380, useNativeDriver: true }),
-      Animated.timing(glowOpacity, { toValue: 0,   duration: 380, useNativeDriver: true }),
-    ]).start();
-    setTimeout(() => setShowAdd(true), 90);
-  }
-  function handleModalClose() {
-    setShowAdd(false);
-    closeArch();
-  }
-
   return (
-    <>
-      <View style={[styles.wrapper, { height: WRAPPER_H }]} pointerEvents="box-none">
+    <View style={styles.wrapper} pointerEvents="box-none">
+      <BlurView intensity={60} tint="light" style={StyleSheet.absoluteFill} />
+      <View style={styles.glassOverlay} pointerEvents="none" />
 
-        {/* ── Glass pill (SVG animates arch) ── */}
-        <Svg width={W} height={WRAPPER_H} style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Path
-            d={pathStr}
-            fill="rgba(255, 250, 244, 0.93)"
-            stroke="rgba(255, 255, 255, 0.88)"
-            strokeWidth={1}
-          />
-        </Svg>
-
-        {/* ── Sliding orange indicator ── */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.indicator,
-            {
-              opacity: indicatorOpa,
-              transform: [
-                { translateX: Animated.subtract(indicatorX, INDICATOR_W / 2) },
-              ],
-            },
-          ]}
-        />
-
-        {/* ── Tab items ── */}
-        <View style={[styles.bar, { top: ARCH_H }]}>
-          {LEFT_TABS.map((tab, i) => (
-            <TabItem
-              key={tab.name}
-              icon={tab.icon}
-              active={activeRoute === tab.name}
-              onPress={() => navigation.navigate(tab.name)}
-              anim={tabAnims[i]}
-            />
-          ))}
-
-          <View style={{ width: GAP_W }} />
-
-          {RIGHT_TABS.map((tab, i) => (
-            <TabItem
-              key={tab.name}
-              icon={tab.icon}
-              active={activeRoute === tab.name}
-              onPress={() => navigation.navigate(tab.name)}
-              anim={tabAnims[i + 2]}
-            />
-          ))}
-        </View>
-
-        {/* ── Glow ring ── */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.btnGlow,
-            {
-              top:       BTN_TOP_FLAT,
-              left:      W / 2 - BTN_R,
-              transform: [{ scale: glowScale }, { translateY: btnTranslateY }],
-              opacity:   glowOpacity,
-            },
-          ]}
-        />
-
-        {/* ── Centre button ── */}
-        <Animated.View
-          style={[
-            styles.btnWrap,
-            {
-              top:       BTN_TOP_FLAT,
-              left:      W / 2 - BTN_R,
-              transform: [{ translateY: btnTranslateY }, { scale: btnScale }],
-            },
-          ]}
-        >
-          <TouchableOpacity onPressIn={pressBtnIn} onPressOut={pressBtnOut} activeOpacity={1}>
-            <LinearGradient
-              colors={['#E8906A', '#C0581A']}
-              start={{ x: 0.15, y: 0 }}
-              end={{ x: 0.85, y: 1 }}
-              style={styles.btn}
-            >
-              <Text style={styles.btnPlus}>+</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        </Animated.View>
-
-      </View>
-
-      <QuickAddModal
-        visible={showAdd}
-        onClose={handleModalClose}
-        onSaved={() => {}}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.indicator,
+          {
+            opacity:   indicatorOpa,
+            transform: [{ translateX: Animated.subtract(indicatorX, INDICATOR_W / 2) }],
+          },
+        ]}
       />
-    </>
+
+      <View style={styles.row}>
+        {NAV_TABS.map((tab, idx) => (
+          <TabItem
+            key={tab.name}
+            label={tab.label}
+            svgPath={tab.svgPath}
+            svgViewBox={tab.svgViewBox}
+            icon={tab.icon}
+            active={activeRoute === tab.name}
+            onPress={() => navigation.navigate(tab.name)}
+            anim={tabAnims[idx]}
+          />
+        ))}
+      </View>
+    </View>
   );
 }
 
-// ─── Navigator ────────────────────────────────────────────────────────────────
 export default function TabNavigator() {
   return (
     <Tab.Navigator
@@ -321,87 +152,52 @@ export default function TabNavigator() {
       screenOptions={{ headerShown: false }}
     >
       <Tab.Screen name="Dashboard" component={DashboardScreen} />
-      <Tab.Screen name="Envelopes" component={EnvelopesScreen} />
-      <Tab.Screen name="Fixed"     component={FixedScreen} />
-      <Tab.Screen name="Savings"   component={SavingsScreen} />
-
+      <Tab.Screen name="AskKlean"  component={AskKleanScreen} />
+      <Tab.Screen name="Funds"     component={FundsScreen} />
     </Tab.Navigator>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   wrapper: {
     position:      'absolute',
     bottom:         0,
     left:           0,
     width:          W,
-    shadowColor:   '#8B4020',
-    shadowOffset:  { width: 0, height: -3 },
-    shadowOpacity:  0.10,
-    shadowRadius:   24,
-    elevation:      14,
+    height:         WRAPPER_H,
+    overflow:       'hidden',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.72)',
+    shadowColor:    '#000000',
+    shadowOffset:   { width: 0, height: -2 },
+    shadowOpacity:  0.08,
+    shadowRadius:   20,
+    elevation:      12,
   },
-
-  bar: {
-    position:      'absolute',
-    left:           BAR_MARGIN + 4,
-    right:          BAR_MARGIN + 4,
-    height:         BAR_H,
+  glassOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(14,15,12,0.55)',
+  },
+  row: {
     flexDirection: 'row',
-    alignItems:    'center',
-  },
-
-  item: {
-    flex:           1,
     height:         BAR_H,
     alignItems:     'center',
-    justifyContent: 'center',
   },
-
-  icon: { fontSize: 20 },
-
-  // Single sliding indicator — absolutely positioned in wrapper
-  indicator: {
-    position:        'absolute',
-    bottom:           SAFE_BOT + 10,
-    left:             0,
-    width:            INDICATOR_W,
-    height:           3,
-    borderRadius:     2,
-    backgroundColor:  colors.accent,
-  },
-
-  btnWrap: { position: 'absolute' },
-
-  btnGlow: {
-    position:        'absolute',
-    width:            BTN_R * 2,
-    height:           BTN_R * 2,
-    borderRadius:     BTN_R,
-    backgroundColor:  colors.accent,
-  },
-
-  btn: {
-    width:           BTN_R * 2,
-    height:          BTN_R * 2,
-    borderRadius:    BTN_R,
+  tabItem: {
+    width:           SLOT_W,
+    height:          BAR_H,
     alignItems:      'center',
     justifyContent:  'center',
-    shadowColor:     colors.accent,
-    shadowOffset:    { width: 0, height: 6 },
-    shadowOpacity:   0.40,
-    shadowRadius:    14,
-    elevation:       12,
-    borderWidth:     2,
-    borderColor:     'rgba(255, 255, 255, 0.45)',
-    overflow:        'hidden',
   },
-
-  btnPlus: {
-    fontSize:   30,
-    color:      '#fff',
-    lineHeight: 36,
-    fontWeight: '300' as const,
+  tabIcon:  { fontSize: 20, marginBottom: 3 },
+  tabLabel: { fontFamily: fonts.semiBold, fontSize: 10, lineHeight: 14, letterSpacing: 0.3 },
+  indicator: {
+    position:        'absolute',
+    top:              0,
+    left:             0,
+    width:            INDICATOR_W,
+    height:           2.5,
+    borderRadius:     2,
+    backgroundColor:  colors.accent,
   },
 });

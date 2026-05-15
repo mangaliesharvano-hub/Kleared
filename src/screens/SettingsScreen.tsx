@@ -5,7 +5,7 @@ import { BlurView } from 'expo-blur';
 import { loadData, saveData } from '../store/storage';
 import { DEFAULT_DATA } from '../constants/defaultData';
 import { AppData } from '../types';
-import { colors, radius, shadow, type } from '../theme';
+import { colors, fonts, radius, shadow, type } from '../theme';
 import { InlineSlide }  from '../components/SlideScreen';
 import ScreenHeader     from '../components/ScreenHeader';
 import EditFieldScreen   from './EditFieldScreen';
@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18, shadowRadius: 10, elevation: 8,
   },
-  avatarInitials: { fontSize: 30, fontWeight: '600', color: '#fff', letterSpacing: 1 },
+  avatarInitials: { fontSize: 30, fontFamily: fonts.semiBold, color: '#fff', letterSpacing: 1 },
   editBadge: {
     position: 'absolute', top: 54, right: '50%', marginRight: -54,
     width: 24, height: 24, borderRadius: 12,
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: '#fff',
   },
   editBadgeText: { fontSize: 12, color: '#fff', lineHeight: 16 },
-  heroName: { fontSize: 22, fontWeight: '700', color: colors.text, letterSpacing: -0.3, marginBottom: 4, textAlign: 'center' },
+  heroName: { fontSize: 22, fontFamily: fonts.bold, color: colors.text, letterSpacing: -0.3, marginBottom: 4, textAlign: 'center' },
   heroSub:  { ...type.sub, color: colors.textSub },
 
   section:      { marginBottom: 24 },
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: 'rgba(44,18,6,0.06)', minHeight: 52,
   },
   rowLast:    { borderBottomWidth: 0 },
-  rowLabel:   { ...type.body, fontWeight: '500', color: colors.text, flex: 1 },
+  rowLabel:   { ...type.body, fontFamily: fonts.medium, color: colors.text, flex: 1 },
   rowRight:   { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '55%' },
   rowValue:   { ...type.body, color: colors.textSub, textAlign: 'right', flexShrink: 1 },
   rowChevron: { fontSize: 20, color: colors.textMuted },

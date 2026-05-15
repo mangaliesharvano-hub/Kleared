@@ -1,17 +1,14 @@
 import { Fragment, useCallback, useState } from 'react';
-import {
-  View, Text, Animated, TouchableOpacity, Modal,
-  TextInput, ScrollView, StyleSheet, Alert,
-  KeyboardAvoidingView, Platform,
-} from 'react-native';
+import { View, Text, Animated, TouchableOpacity, TextInput, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { useFocusEffect } from '@react-navigation/native';
+import FormSheet, { fs } from '../components/FormSheet';
 import { loadData, saveData } from '../store/storage';
 import { AppData, SavingsPot } from '../types';
 import { formatEUR, formatMXN, toMXN } from '../utils/currency';
 import { generateId } from '../utils/id';
-import { colors, radius, shadow, type } from '../theme';
+import { colors, fonts, radius, shadow, type } from '../theme';
 import SwipeableRow from '../components/SwipeableRow';
 import { useScrollY } from '../context/ScrollContext';
 
@@ -19,7 +16,7 @@ import { useScrollY } from '../context/ScrollContext';
 const PRESET_BANKS = ['ABN', 'ING', 'ASN', 'Wise', 'SaxoBank', 'Cash'];
 
 // ─── Add / Edit form (page sheet) ────────────────────────────────────────────
-type PotFormData = { name: string; amountEUR: number; type: 'investment' | 'savings'; destination: string };
+type PotFormData = { name: string; amountEUR: number; currency: 'EUR' | 'MXN'; type: 'investment' | 'savings'; destination: string };
 
 function PotForm({ initial, title, visible, onClose, onSave }: {
   initial?: Partial<PotFormData>;
@@ -33,6 +30,7 @@ function PotForm({ initial, title, visible, onClose, onSave }: {
 
   const [name,       setName]       = useState(initial?.name       ?? '');
   const [amount,     setAmount]     = useState(initial?.amountEUR?.toString() ?? '');
+  const [currency,   setCurrency]   = useState<'EUR' | 'MXN'>(initial?.currency ?? 'EUR');
   const [potType,    setPotType]    = useState<'investment' | 'savings'>(initial?.type ?? 'savings');
   const [bank,       setBank]       = useState(initPreset);
   const [customBank, setCustomBank] = useState(initPreset === 'Other' ? initDest : '');
@@ -43,6 +41,7 @@ function PotForm({ initial, title, visible, onClose, onSave }: {
     const pre  = PRESET_BANKS.includes(d) ? d : (d ? 'Other' : '');
     setName(init?.name ?? '');
     setAmount(init?.amountEUR?.toString() ?? '');
+    setCurrency(init?.currency ?? 'EUR');
     setPotType(init?.type ?? 'savings');
     setBank(pre);
     setCustomBank(pre === 'Other' ? d : '');
@@ -54,110 +53,82 @@ function PotForm({ initial, title, visible, onClose, onSave }: {
     if (isNaN(n) || n < 0) { Alert.alert('Invalid amount', 'Please enter a valid amount.'); return; }
     const destination = bank === 'Other' ? customBank.trim() : bank;
     if (!destination) { Alert.alert('Missing bank', 'Please select or enter a bank.'); return; }
-    onSave({ name: name.trim(), amountEUR: n, type: potType, destination });
+    onSave({ name: name.trim(), amountEUR: n, currency, type: potType, destination });
   }
 
-  if (!visible) return null;
-
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <SafeAreaView style={styles.sheetRoot}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+    <FormSheet visible={visible} onClose={onClose} title={title}>
 
-          {/* Header */}
-          <View style={styles.sheetHeader}>
-            <TouchableOpacity onPress={onClose} style={styles.sheetSideBtn}>
-              <Text style={styles.sheetCancelTxt}>Cancel</Text>
+      <Text style={fs.label}>Name</Text>
+      <TextInput
+        style={fs.input}
+        value={name}
+        onChangeText={setName}
+        placeholder="e.g. Emergency Fund"
+        placeholderTextColor={colors.textMuted}
+        autoCapitalize="words"
+      />
+
+      <Text style={fs.label}>Amount</Text>
+      <View style={fs.amountRow}>
+        <View style={fs.amountWrap}>
+          <Text style={fs.currSymbol}>{currency === 'MXN' ? 'MX$' : '€'}</Text>
+          <TextInput
+            style={fs.amountInput}
+            keyboardType="decimal-pad"
+            value={amount}
+            onChangeText={setAmount}
+            placeholder="0.00"
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="done"
+            selectionColor={colors.accent}
+          />
+        </View>
+        <View style={fs.currToggle}>
+          {(['EUR', 'MXN'] as const).map((c) => (
+            <TouchableOpacity key={c} style={[fs.pill, currency === c && fs.pillOn]} onPress={() => setCurrency(c)}>
+              <Text style={[fs.pillTxt, currency === c && fs.pillTxtOn]}>{c}</Text>
             </TouchableOpacity>
-            <Text style={styles.sheetTitle}>{title}</Text>
-            <TouchableOpacity onPress={submit} style={[styles.sheetSideBtn, { alignItems: 'flex-end' }]}>
-              <Text style={styles.sheetSaveTxt}>Save</Text>
-            </TouchableOpacity>
-          </View>
+          ))}
+        </View>
+      </View>
 
-          <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+      <Text style={fs.label}>Type</Text>
+      <View style={fs.pillRow}>
+        {([
+          { key: 'savings',    label: 'Savings Pot' },
+          { key: 'investment', label: 'Investment'  },
+        ] as const).map(({ key, label }) => (
+          <TouchableOpacity key={key} style={[fs.pill, potType === key && fs.pillOn]} onPress={() => setPotType(key)}>
+            <Text style={[fs.pillTxt, potType === key && fs.pillTxtOn]}>{label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
 
-            {/* Name */}
-            <Text style={styles.fieldLabel}>Name</Text>
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              placeholder="e.g. Emergency Fund"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="words"
-            />
+      <Text style={fs.label}>Bank / Account</Text>
+      <View style={fs.pillRow}>
+        {[...PRESET_BANKS, 'Other'].map((b) => (
+          <TouchableOpacity key={b} style={[fs.pill, bank === b && fs.pillOn]} onPress={() => setBank(b)}>
+            <Text style={[fs.pillTxt, bank === b && fs.pillTxtOn]}>{b}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {bank === 'Other' && (
+        <TextInput
+          style={[fs.input, { marginTop: 10 }]}
+          value={customBank}
+          onChangeText={setCustomBank}
+          placeholder="Enter bank or account name"
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="words"
+        />
+      )}
 
-            {/* Amount */}
-            <Text style={styles.fieldLabel}>Amount (EUR)</Text>
-            <View style={styles.amountWrap}>
-              <Text style={styles.currSymbol}>€</Text>
-              <TextInput
-                style={styles.amountInput}
-                keyboardType="decimal-pad"
-                value={amount}
-                onChangeText={setAmount}
-                placeholder="0.00"
-                placeholderTextColor={colors.textMuted}
-                returnKeyType="done"
-                selectionColor={colors.accent}
-              />
-            </View>
+      <TouchableOpacity style={fs.primaryBtn} onPress={submit}>
+        <Text style={fs.primaryBtnTxt}>{title}</Text>
+      </TouchableOpacity>
 
-            {/* Category */}
-            <Text style={styles.fieldLabel}>Category</Text>
-            <View style={styles.pillRow}>
-              {([
-                { key: 'savings',    label: 'Savings Pot'  },
-                { key: 'investment', label: 'Investment'   },
-              ] as const).map(({ key, label }) => (
-                <TouchableOpacity
-                  key={key}
-                  style={[styles.pill, potType === key && styles.pillOn]}
-                  onPress={() => setPotType(key)}
-                >
-                  <Text style={[styles.pillTxt, potType === key && styles.pillTxtOn]}>{label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Bank */}
-            <Text style={styles.fieldLabel}>Bank / Account</Text>
-            <View style={styles.pillRow}>
-              {[...PRESET_BANKS, 'Other'].map((b) => (
-                <TouchableOpacity
-                  key={b}
-                  style={[styles.pill, bank === b && styles.pillOn]}
-                  onPress={() => setBank(b)}
-                >
-                  <Text style={[styles.pillTxt, bank === b && styles.pillTxtOn]}>{b}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {bank === 'Other' && (
-              <TextInput
-                style={[styles.input, { marginTop: 10 }]}
-                value={customBank}
-                onChangeText={setCustomBank}
-                placeholder="Enter bank or account name"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="words"
-              />
-            )}
-
-            <TouchableOpacity style={[styles.primaryBtn, { marginTop: 28 }]} onPress={submit}>
-              <Text style={styles.primaryBtnTxt}>{title}</Text>
-            </TouchableOpacity>
-
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Modal>
+    </FormSheet>
   );
 }
 
@@ -314,54 +285,15 @@ const styles = StyleSheet.create({
   row:     { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.divider },
   rowName: { ...type.body, color: colors.text },
   rowSub:  { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  rowEUR:  { ...type.body, fontWeight: '500', color: colors.text },
+  rowEUR:  { ...type.body, fontFamily: fonts.medium, color: colors.text },
   rowMXN:  { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   empty:     { ...type.sub, color: colors.textMuted, paddingVertical: 16, textAlign: 'center' },
 
   totalLabel: { ...type.label, color: colors.textSub },
-  totalEUR:   { fontSize: 32, fontWeight: '400', color: colors.text, letterSpacing: -0.5, marginTop: 8 },
+  totalEUR:   { fontSize: 32, fontFamily: fonts.regular, color: colors.text, letterSpacing: -0.5, marginTop: 8 },
   totalMXN:   { ...type.sub, color: colors.textMuted, marginTop: 4 },
 
   fab:    { position: 'absolute', bottom: 110, right: 24, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 26, paddingVertical: 14, ...shadow.glass },
-  fabTxt: { ...type.body, fontWeight: '600', color: '#fff' },
+  fabTxt: { ...type.body, fontFamily: fonts.semiBold, color: '#fff' },
 
-  // Page-sheet form
-  sheetRoot:    { flex: 1, backgroundColor: colors.bg },
-  sheetHeader: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingVertical: 14,
-    borderBottomWidth: 1, borderBottomColor: colors.divider,
-  },
-  sheetSideBtn: { width: 70 },
-  sheetCancelTxt: { ...type.body, color: colors.textSub },
-  sheetTitle:   { ...type.heading, color: colors.text, flex: 1, textAlign: 'center' },
-  sheetSaveTxt: { ...type.body, fontWeight: '600', color: colors.accent },
-  sheetBody:    { padding: 20, paddingBottom: 40 },
-
-  fieldLabel: { ...type.label, color: colors.textSub, marginTop: 20, marginBottom: 8 },
-
-  input: {
-    borderWidth: 1.5, borderColor: colors.glassBorder,
-    borderRadius: radius.md, backgroundColor: colors.inputBg,
-    paddingHorizontal: 16, paddingVertical: 14,
-    ...type.body, color: colors.text,
-  },
-
-  amountWrap: {
-    flexDirection: 'row', alignItems: 'center',
-    borderWidth: 1.5, borderColor: colors.glassBorder,
-    borderRadius: radius.md, backgroundColor: colors.inputBg,
-    paddingHorizontal: 16,
-  },
-  currSymbol:  { fontSize: 20, fontWeight: '500', color: colors.textSub, marginRight: 8 },
-  amountInput: { flex: 1, paddingVertical: 14, fontSize: 22, fontWeight: '400', color: colors.text },
-
-  pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill:    { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg },
-  pillOn:  { backgroundColor: colors.accent, borderColor: colors.accent },
-  pillTxt: { ...type.body, fontWeight: '500', color: colors.textSub },
-  pillTxtOn: { color: '#fff' },
-
-  primaryBtn:    { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center' },
-  primaryBtnTxt: { ...type.body, fontWeight: '600', color: '#fff', fontSize: 16 },
 });

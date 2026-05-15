@@ -36,6 +36,7 @@ export interface SavingsPot {
   id: string;
   name: string;
   amountEUR: number;
+  currency?: 'EUR' | 'MXN';
   destination: string;
   type: 'investment' | 'savings';
 }
@@ -53,8 +54,11 @@ export interface AppSettings {
   cashName?: string;
   wiseType?: string;
   cashType?: string;
+  wiseCardColor?: string;
+  cashCardColor?: string;
   wiseMonthlyEUR?: number;
   cashMonthlyMXN?: number;
+  budgetStartDay?: number;  // day-of-month the budget period begins (1–28)
 }
 
 export interface AppData {

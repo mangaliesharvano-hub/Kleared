@@ -1,5 +1,5 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { colors, type } from '../theme';
+import { colors, fonts, type } from '../theme';
 
 interface Props {
   title:          string;
@@ -61,9 +61,9 @@ const styles = StyleSheet.create({
     elevation:       2,
   },
   backArrow: {
+    fontFamily: fonts.medium,
     fontSize:   17,
     color:      colors.text,
-    fontWeight: '500',
     lineHeight: 22,
   },
 
@@ -79,9 +79,10 @@ const styles = StyleSheet.create({
     alignItems:  'flex-end',
   },
   rightTxt: {
-    ...type.body,
-    fontWeight: '600',
-    color:       colors.accent,
+    fontFamily: fonts.semiBold,
+    fontSize:   16,
+    lineHeight: 22,
+    color:      colors.accent,
   },
   rightDisabled: { opacity: 0.35 },
 });

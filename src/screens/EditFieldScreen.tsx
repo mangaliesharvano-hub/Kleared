@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { loadData, saveData } from '../store/storage';
-import { colors, radius, type } from '../theme';
+import { colors, fonts, radius, type } from '../theme';
 import ScreenHeader from '../components/ScreenHeader';
 
 type Params = { fieldKey: string; label: string; keyboardType?: 'default' | 'decimal-pad' } | null;
@@ -88,8 +88,8 @@ const styles = StyleSheet.create({
   },
   input: {
     paddingHorizontal: 16, paddingVertical: 14,
-    fontSize: 20, fontWeight: '400', color: colors.text,
+    fontSize: 20, fontFamily: fonts.regular, color: colors.text,
   },
   primaryBtn:    { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center' },
-  primaryBtnTxt: { ...type.body, fontWeight: '600', color: '#fff', fontSize: 16 },
+  primaryBtnTxt: { ...type.body, fontFamily: fonts.semiBold, color: '#fff', fontSize: 16 },
 });

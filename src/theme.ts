@@ -1,71 +1,105 @@
-// Warm peach/coral base — matches the Cleo screenshot aesthetic
+// Wise Design System — https://wise.design/foundations/
+
+// Inter font family (loaded in App.tsx)
+export const fonts = {
+  regular:  'Inter_400Regular',
+  medium:   'Inter_500Medium',
+  semiBold: 'Inter_600SemiBold',
+  bold:     'Inter_700Bold',
+} as const;
+
+// 4-pt spacing scale (Wise)
+export const spacing = {
+  s4:        4,
+  s8:        8,
+  s12:       12,
+  s16:       16,
+  s24:       24,
+  s32:       32,
+  s40:       40,
+  s48:       48,
+  screen:    24,
+  component: 16,
+  section:   32,
+  textGap:   8,
+} as const;
+
 export const colors = {
-  // Base background — very light so blob contrasts clearly
-  bg: '#FAF3EC',           // near-white warm cream
+  // ── Dark base (Wise dark background) ────────────
+  bg: '#0E0F0C',
 
-  // Blob colors — prominent warm coral/salmon
-  blob1: '#E8906A',        // warm coral outer  (opacity 0.82)
-  blob2: '#D96840',        // deep orange inner (opacity 0.60)
+  // Blob accent colours (visible but subtle on dark)
+  blob1: '#C85E20',
+  blob2: '#8B3A0E',
 
-  // Glassmorphism cards
-  glass: 'rgba(255,255,255,0.55)',
-  glassBorder: 'rgba(255,255,255,0.72)',
-  glassDark: 'rgba(255,255,255,0.30)',  // darker glass for contrast sections
+  // ── Surfaces ─────────────────────────────────────
+  glass:       'rgba(255,255,255,0.07)',
+  glassBorder: 'rgba(255,255,255,0.10)',
+  glassDark:   'rgba(0,0,0,0.35)',
 
-  // Accent
-  accent: '#C0581A',       // warm burnt orange
+  // ── Brand accent (warm coral, brighter for dark bg) ──
+  accent: '#E0701F',
 
-  // Semantic
-  income: '#2E7D52',
-  expense: '#C0392B',
-  warning: '#B8762A',
+  // ── Content colours (dark mode) ──────────────────
+  text:      '#FFFFFF',
+  textSub:   'rgba(255,255,255,0.65)',
+  textMuted: 'rgba(255,255,255,0.38)',
 
-  // Text — dark on warm background
-  text: '#2C1206',
-  textSub: '#8C6A55',
-  textMuted: '#B89A82',
+  // ── Semantic ──────────────────────────────────────
+  income:  '#9FE870',    // Wise bright green
+  expense: '#FF6060',
+  warning: '#EDC843',
 
-  // Tab bar
-  tabBg: 'rgba(255,255,255,0.70)',
-  tabBorder: 'rgba(255,255,255,0.85)',
+  // ── Structural ────────────────────────────────────
+  border:  'rgba(255,255,255,0.10)',
+  divider: 'rgba(255,255,255,0.08)',
+  inputBg: 'rgba(255,255,255,0.09)',
 
-  // Structural
-  border: 'rgba(255,255,255,0.65)',
-  divider: 'rgba(44,18,6,0.06)',
-  inputBg: 'rgba(255,255,255,0.80)',
+  // ── Tab bar ───────────────────────────────────────
+  tabBg:     'rgba(14,15,12,0.97)',
+  tabBorder: 'rgba(255,255,255,0.08)',
 };
 
+// Wise mobile border radius scale
 export const radius = {
-  sm: 10,
-  md: 14,
-  lg: 20,
-  xl: 28,
+  sm:   10,
+  md:   16,
+  lg:   24,
+  xl:   32,
   pill: 100,
-};
+} as const;
 
+// Typography — Inter with Wise-aligned mobile scale
 export const type = {
-  hero:    { fontSize: 36, fontWeight: '400' as const, letterSpacing: -0.5 },
-  title:   { fontSize: 22, fontWeight: '400' as const, letterSpacing: -0.2 },
-  heading: { fontSize: 16, fontWeight: '500' as const, letterSpacing: -0.1 },
-  value:   { fontSize: 20, fontWeight: '500' as const, letterSpacing: -0.3 },
-  body:    { fontSize: 14, fontWeight: '400' as const },
-  label:   { fontSize: 11, fontWeight: '500' as const, letterSpacing: 0.5, textTransform: 'uppercase' as const },
-  sub:     { fontSize: 13, fontWeight: '400' as const },
-};
+  hero:    { fontFamily: fonts.semiBold, fontSize: 32, lineHeight: 40, letterSpacing: -0.5 },
+  title:   { fontFamily: fonts.semiBold, fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
+  heading: { fontFamily: fonts.semiBold, fontSize: 17, lineHeight: 24, letterSpacing: -0.1 },
+  value:   { fontFamily: fonts.medium,   fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
+  body:    { fontFamily: fonts.regular,  fontSize: 16, lineHeight: 22 },
+  label:   { fontFamily: fonts.medium,   fontSize: 12, lineHeight: 16, letterSpacing: 0.2 },
+  sub:     { fontFamily: fonts.regular,  fontSize: 14, lineHeight: 20 },
+} as const;
 
 export const shadow = {
   glass: {
-    shadowColor: '#A05030',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 3,
+    shadowColor:   '#000000',
+    shadowOffset:  { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius:  12,
+    elevation:     3,
+  },
+  card: {
+    shadowColor:   '#000000',
+    shadowOffset:  { width: 0, height: 6 },
+    shadowOpacity: 0.40,
+    shadowRadius:  20,
+    elevation:     8,
   },
   tab: {
-    shadowColor: '#8B4020',
-    shadowOffset: { width: 0, height: -1 },
-    shadowOpacity: 0.10,
-    shadowRadius: 20,
-    elevation: 10,
+    shadowColor:   '#000000',
+    shadowOffset:  { width: 0, height: -1 },
+    shadowOpacity: 0.30,
+    shadowRadius:  20,
+    elevation:     12,
   },
-};
+} as const;

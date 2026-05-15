@@ -3,7 +3,7 @@ import {
   Animated, PanResponder, View,
   TouchableOpacity, Text, StyleSheet,
 } from 'react-native';
-import { colors, radius } from '../theme';
+import { colors, fonts, radius } from '../theme';
 
 const DELETE_W = 72;
 const SNAP_AT  = 40;
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   deleteIcon: {
     fontSize:   22,
     color:      '#fff',
-    fontWeight: '300' as const,
+    fontFamily: fonts.regular,
   },
 
   // Tap targets rendered on top when row is snapped open

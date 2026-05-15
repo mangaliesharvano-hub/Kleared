@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { loadData, saveData } from '../store/storage';
 import { DEFAULT_DATA } from '../constants/defaultData';
-import { colors, radius, type } from '../theme';
+import { colors, fonts, radius, type } from '../theme';
 import ScreenHeader from '../components/ScreenHeader';
 
 const PALETTE = [
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.20, shadowRadius: 12, elevation: 8,
   },
-  avatarInitials: { fontSize: 34, fontWeight: '600', color: '#fff', letterSpacing: 1 },
+  avatarInitials: { fontSize: 34, fontFamily: fonts.semiBold, color: '#fff', letterSpacing: 1 },
   previewName:    { ...type.heading, color: colors.text, marginBottom: 4 },
   previewHint:    { fontSize: 12, color: colors.textMuted },
 
@@ -108,8 +108,8 @@ const styles = StyleSheet.create({
   grid:      { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 36 },
   swatch:    { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   swatchActive: { borderWidth: 3, borderColor: 'rgba(44,18,6,0.40)', transform: [{ scale: 1.1 }] },
-  check:     { fontSize: 20, color: '#fff', fontWeight: '700' },
+  check:     { fontSize: 20, color: '#fff', fontFamily: fonts.bold },
 
   primaryBtn:    { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center' },
-  primaryBtnTxt: { ...type.body, fontWeight: '600', color: '#fff', fontSize: 16 },
+  primaryBtnTxt: { ...type.body, fontFamily: fonts.semiBold, color: '#fff', fontSize: 16 },
 });

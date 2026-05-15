@@ -15,7 +15,7 @@ import ScreenHeader from '../components/ScreenHeader';
 import SwipeableRow from '../components/SwipeableRow';
 import { formatEUR, formatMXN, toMXN } from '../utils/currency';
 import { generateId } from '../utils/id';
-import { colors, radius, shadow, type } from '../theme';
+import { colors, fonts, radius, shadow, type } from '../theme';
 import { useScrollY } from '../context/ScrollContext';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -100,11 +100,7 @@ function EnvelopeForm({ initial, title, onSave, onClose, onDelete }: {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-      <View style={styles.formHeader}>
-        <TouchableOpacity onPress={onClose}><Text style={styles.formCancel}>Cancel</Text></TouchableOpacity>
-        <Text style={styles.formTitle}>{title}</Text>
-        <TouchableOpacity onPress={submit}><Text style={styles.formSave}>Save</Text></TouchableOpacity>
-      </View>
+      <ScreenHeader title={title} onBack={onClose} />
 
       <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
 
@@ -256,11 +252,7 @@ function TransactionForm({ initial, title, onSave, onClose }: {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-      <View style={styles.formHeader}>
-        <TouchableOpacity onPress={onClose}><Text style={styles.formCancel}>Cancel</Text></TouchableOpacity>
-        <Text style={styles.formTitle}>{title}</Text>
-        <TouchableOpacity onPress={submit}><Text style={styles.formSave}>Save</Text></TouchableOpacity>
-      </View>
+      <ScreenHeader title={title} onBack={onClose} />
 
       <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
 
@@ -659,7 +651,7 @@ const styles = StyleSheet.create({
   listHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
   title:       { ...type.title, color: colors.text },
   newBtn:      { backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 18, paddingVertical: 8 },
-  newBtnTxt:   { ...type.body, fontWeight: '600', color: '#fff' },
+  newBtnTxt:   { ...type.body, fontFamily: fonts.semiBold, color: '#fff' },
   emptyList:   { ...type.body, color: colors.textMuted, textAlign: 'center', marginTop: 60, lineHeight: 24 },
 
   // Envelope card
@@ -673,17 +665,9 @@ const styles = StyleSheet.create({
   cardLeft:     { ...type.sub, color: colors.textSub },
   cardSub:      { ...type.sub, color: colors.textMuted, marginTop: 2, fontSize: 12 },
   periodBadge:  { backgroundColor: 'rgba(192,88,26,0.10)', borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8 },
-  periodBadgeTxt: { fontSize: 10, fontWeight: '600', color: colors.accent, letterSpacing: 0.4, textTransform: 'uppercase' },
+  periodBadgeTxt: { fontSize: 10, fontFamily: fonts.semiBold, color: colors.accent, letterSpacing: 0.4, textTransform: 'uppercase' },
 
   // Transaction form
-  formHeader: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingVertical: 14,
-    borderBottomWidth: 1, borderBottomColor: colors.divider,
-  },
-  formTitle:  { ...type.heading, color: colors.text },
-  formCancel: { ...type.body, color: colors.textSub },
-  formSave:   { ...type.body, fontWeight: '600', color: colors.accent },
   formScroll: { padding: 20, paddingBottom: 60, gap: 4 },
   formLabel:  { ...type.label, color: colors.textSub, marginTop: 14, marginBottom: 6 },
   optional:   { ...type.label, color: colors.textMuted, textTransform: 'none' as const, letterSpacing: 0 },
@@ -696,41 +680,41 @@ const styles = StyleSheet.create({
 
   // Budget input (envelope form)
   budgetRow:   { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14 },
-  budgetInput: { flex: 1, paddingVertical: 14, fontSize: 22, fontWeight: '500', color: colors.text },
+  budgetInput: { flex: 1, paddingVertical: 14, fontSize: 22, fontFamily: fonts.medium, color: colors.text },
 
   dateRow:      { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dateArrow:    { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   dateArrowTxt: { fontSize: 22, color: colors.text, lineHeight: 28 },
   dateDisplay:  { flex: 1, backgroundColor: colors.inputBg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center' },
-  dateTxt:      { ...type.body, color: colors.text, fontWeight: '500' },
+  dateTxt:      { ...type.body, color: colors.text, fontFamily: fonts.medium },
 
   pillRow:   { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill:      { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg },
   pillOn:    { backgroundColor: colors.accent, borderColor: colors.accent },
-  pillTxt:   { ...type.body, fontWeight: '500', color: colors.textSub },
+  pillTxt:   { ...type.body, fontFamily: fonts.medium, color: colors.textSub },
   pillTxtOn: { color: '#fff' },
 
   amountRow:  { flexDirection: 'row', gap: 10, alignItems: 'center' },
   amountWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14 },
-  currSymbol: { ...type.body, fontWeight: '600', color: colors.textSub, marginRight: 6 },
-  amountInput:{ flex: 1, paddingVertical: 14, fontSize: 22, fontWeight: '500', color: colors.text },
+  currSymbol: { ...type.body, fontFamily: fonts.semiBold, color: colors.textSub, marginRight: 6 },
+  amountInput:{ flex: 1, paddingVertical: 14, fontSize: 22, fontFamily: fonts.medium, color: colors.text },
   currToggle: { flexDirection: 'column', gap: 4 },
 
   primaryBtn:    { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center', marginTop: 12 },
-  primaryBtnTxt: { ...type.body, fontWeight: '600', color: '#fff', fontSize: 16 },
+  primaryBtnTxt: { ...type.body, fontFamily: fonts.semiBold, color: '#fff', fontSize: 16 },
 
   deleteEnvBtn: { marginTop: 16, alignItems: 'center', paddingVertical: 14 },
-  deleteEnvTxt: { ...type.body, color: colors.expense, fontWeight: '500' },
+  deleteEnvTxt: { ...type.body, color: colors.expense, fontFamily: fonts.medium },
 
   // Transaction rows
   txRow:      { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.divider, gap: 10 },
-  txPrimary:  { ...type.body, fontWeight: '500', color: colors.text },
+  txPrimary:  { ...type.body, fontFamily: fonts.medium, color: colors.text },
   txMeta:     { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' },
   txDate:     { fontSize: 12, color: colors.textMuted },
   txBadge:    { backgroundColor: 'rgba(192,88,26,0.10)', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  txBadgeTxt: { fontSize: 10, fontWeight: '600', color: colors.accent, letterSpacing: 0.3 },
+  txBadgeTxt: { fontSize: 10, fontFamily: fonts.semiBold, color: colors.accent, letterSpacing: 0.3 },
   txNote:     { fontSize: 12, color: colors.textMuted, flexShrink: 1 },
-  txAmt:      { ...type.body, fontWeight: '500', color: colors.text },
+  txAmt:      { ...type.body, fontFamily: fonts.medium, color: colors.text },
 
   // Detail modal
   detailBg:          { flex: 1, backgroundColor: colors.bg },
@@ -740,5 +724,5 @@ const styles = StyleSheet.create({
   summaryValue:      { ...type.heading, marginTop: 4 },
   empty:             { ...type.body, color: colors.textMuted, textAlign: 'center', marginTop: 60, lineHeight: 24 },
   fab:               { position: 'absolute', bottom: 36, right: 24, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 26, paddingVertical: 14, ...shadow.glass },
-  fabText:           { ...type.body, fontWeight: '600', color: '#fff' },
+  fabText:           { ...type.body, fontFamily: fonts.semiBold, color: '#fff' },
 });
