@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, Image, Animated, ScrollView, TouchableOpacity,
   StyleSheet, Modal, SectionList, Dimensions, TextInput,
-  KeyboardAvoidingView, Platform, Alert,
+  KeyboardAvoidingView, Platform, Alert, PanResponder,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
@@ -11,9 +11,11 @@ import { useFocusEffect } from '@react-navigation/native';
 import { SlideModal } from '../components/SlideScreen';
 import SettingsScreen from './SettingsScreen';
 import ScreenHeader from '../components/ScreenHeader';
+import PillButton from '../components/PillButton';
 import ProgressBar from '../components/ProgressBar';
 import { loadData, saveData } from '../store/storage';
-import { AppData, AppSettings, Envelope, SavingsPot, Transaction } from '../types';
+import { Account, AppData, AppSettings, Envelope, SavingsPot, Transaction } from '../types';
+import { generateId } from '../utils/id';
 import EnvelopeFormSheet from '../components/EnvelopeFormSheet';
 import QuickAddModal from '../components/QuickAddModal';
 import { formatEUR, formatMXN, toMXN } from '../utils/currency';
@@ -28,7 +30,7 @@ const CARD_GAP = 14;
 const SNAP     = CARD_W + CARD_GAP;
 
 type Tab      = 'overview' | 'budget';
-type CardItem = { kind: 'wise' } | { kind: 'cash' } | { kind: 'pot'; pot: SavingsPot };
+type CardItem = { kind: 'account'; account: Account } | { kind: 'pot'; pot: SavingsPot };
 type RichTx   = Transaction & { envName: string };
 
 const CARD_TYPES = ['Daily', 'Personal', 'Business', 'Cash', 'Savings', 'Other'] as const;
@@ -136,26 +138,21 @@ function CardChip() {
 }
 
 // ─── Account card ─────────────────────────────────────────────────────────────
-function AccountCardView({ card, settings, rate }: {
-  card: CardItem; settings: AppData['settings']; rate: number;
+function AccountCardView({ card, rate }: {
+  card: CardItem; rate: number;
 }) {
   const [showMXN, setShowMXN] = useState(false);
 
   let cardTitle = '', badgeLabel = '', colorId = 'ember';
   let primaryAmt = 0, primaryCcy = 'EUR';
 
-  if (card.kind === 'wise') {
-    cardTitle  = settings.wiseName ?? 'Wise';
-    badgeLabel = settings.wiseType ?? 'Personal';
-    primaryAmt = settings.wiseBalanceEUR ?? 0;
-    primaryCcy = 'EUR';
-    colorId    = settings.wiseCardColor ?? 'ember';
-  } else if (card.kind === 'cash') {
-    cardTitle  = settings.cashName ?? 'Cash';
-    badgeLabel = settings.cashType ?? 'Cash';
-    primaryAmt = settings.cashBalanceMXN ?? 0;
-    primaryCcy = 'MXN';
-    colorId    = settings.cashCardColor ?? 'forest';
+  if (card.kind === 'account') {
+    const acc  = card.account;
+    cardTitle  = acc.name;
+    badgeLabel = acc.type;
+    primaryAmt = acc.balance;
+    primaryCcy = acc.currency;
+    colorId    = acc.cardColor;
   } else {
     const pot  = card.pot;
     cardTitle  = pot.name;
@@ -256,6 +253,114 @@ function AccountCardView({ card, settings, rate }: {
   );
 }
 
+// ─── CreateAccountSheet ──────────────────────────────────────────────────────
+function CreateAccountSheet({ visible, onClose, settings, onSave }: {
+  visible: boolean; onClose: () => void;
+  settings: AppData['settings'];
+  onSave: (updates: Partial<AppSettings>) => void;
+}) {
+  const [currency,  setCurrency]  = useState<'EUR' | 'MXN'>('EUR');
+  const [name,      setName]      = useState('');
+  const [cardType,  setCardType]  = useState('Personal');
+  const [cardColor, setCardColor] = useState('ember');
+  const [balance,   setBalance]   = useState('0.00');
+
+  useEffect(() => {
+    if (!visible) return;
+    setCurrency('EUR'); setName(''); setBalance('0.00'); setCardType('Personal'); setCardColor('ember');
+  }, [visible]);
+
+  function save() {
+    const balNum     = parseFloat(balance.replace(',', '.')) || 0;
+    const newAccount: Account = {
+      id:        generateId(),
+      name:      name.trim() || (currency === 'EUR' ? 'Account' : 'Cash'),
+      type:      cardType,
+      currency,
+      balance:   balNum,
+      cardColor,
+    };
+    onSave({ accounts: [...(settings.accounts ?? []), newAccount] });
+    onClose();
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+        <ScreenHeader title="Open Account" onBack={onClose} rightLabel="Open" onRight={save} />
+        <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
+
+          <Text style={styles.formLabel}>Currency</Text>
+          <View style={styles.pillRow}>
+            <TouchableOpacity style={[styles.pill, currency === 'EUR' && styles.pillOn]} onPress={() => setCurrency('EUR')}>
+              <Text style={[styles.pillTxt, currency === 'EUR' && styles.pillTxtOn]}>EUR €</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.pill, currency === 'MXN' && styles.pillOn]} onPress={() => setCurrency('MXN')}>
+              <Text style={[styles.pillTxt, currency === 'MXN' && styles.pillTxtOn]}>MXN MX$</Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.formLabel}>Account Name</Text>
+          <TextInput
+            style={styles.input}
+            placeholder={currency === 'EUR' ? 'e.g. Wise, ING, ABN…' : 'e.g. Cash, Wallet…'}
+            placeholderTextColor={colors.textMuted}
+            value={name} onChangeText={setName} autoCapitalize="words"
+          />
+
+          <Text style={styles.formLabel}>Card Style</Text>
+          <View style={styles.pillRow}>
+            {CARD_TYPES.map(t => (
+              <TouchableOpacity key={t} style={[styles.pill, cardType === t && styles.pillOn]} onPress={() => setCardType(t)}>
+                <Text style={[styles.pillTxt, cardType === t && styles.pillTxtOn]}>{t}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.formLabel}>Card Colour</Text>
+          <View style={styles.swatchRow}>
+            {CARD_PALETTE.map(c => (
+              <TouchableOpacity
+                key={c.id}
+                style={[styles.swatch, { backgroundColor: c.swatch }, cardColor === c.id && styles.swatchActive]}
+                onPress={() => setCardColor(c.id)}
+                activeOpacity={0.8}
+              >
+                {cardColor === c.id && <View style={styles.swatchCheck} />}
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.formLabel}>Opening Balance</Text>
+          <View style={styles.amountRow}>
+            <View style={styles.amountWrap}>
+              <Text style={styles.currSymbol}>{currency === 'MXN' ? 'MX$' : '€'}</Text>
+              <TextInput
+                style={styles.amountInput}
+                placeholder="0.00"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="decimal-pad"
+                value={balance} onChangeText={setBalance} selectTextOnFocus
+              />
+            </View>
+            <View style={styles.currToggle}>
+              {(['EUR', 'MXN'] as const).map(c => (
+                <TouchableOpacity key={c} style={[styles.pill, currency === c && styles.pillOn]} onPress={() => setCurrency(c)}>
+                  <Text style={[styles.pillTxt, currency === c && styles.pillTxtOn]}>{c}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          <TouchableOpacity style={[styles.primaryBtn, { marginTop: 24 }]} onPress={save}>
+            <Text style={styles.primaryBtnTxt}>Open Account</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
 // ─── ManageCardSheet ──────────────────────────────────────────────────────────
 function ManageCardSheet({ visible, onClose, card, settings, appData, onSave }: {
   visible: boolean; onClose: () => void; card: CardItem | null;
@@ -278,40 +383,35 @@ function ManageCardSheet({ visible, onClose, card, settings, appData, onSave }: 
   })();
 
   useEffect(() => {
-    if (!visible || !card) return;
-    if (card.kind === 'wise') {
-      setName(settings.wiseName ?? 'Wise');
-      setCardType(settings.wiseType ?? 'Daily');
-      setCardColor(settings.wiseCardColor ?? 'ember');
-      setBalance((settings.wiseBalanceEUR ?? 0).toFixed(2));
-      setBalCcy('EUR');
-    } else if (card.kind === 'cash') {
-      setName(settings.cashName ?? 'Cash');
-      setCardType(settings.cashType ?? 'Cash');
-      setCardColor(settings.cashCardColor ?? 'forest');
-      setBalance((settings.cashBalanceMXN ?? 0).toFixed(2));
-      setBalCcy('MXN');
-    }
+    if (!visible || !card || card.kind !== 'account') return;
+    const acc = card.account;
+    setName(acc.name);
+    setCardType(acc.type);
+    setCardColor(acc.cardColor);
+    setBalance(acc.balance.toFixed(2));
+    setBalCcy(acc.currency);
   }, [visible, card?.kind]);
 
   function save() {
-    if (!card || card.kind === 'pot') { onClose(); return; }
-    const rate   = settings.exchangeRate;
+    if (!card || card.kind !== 'account') { onClose(); return; }
     const balNum = parseFloat(balance.replace(',', '.')) || 0;
-    if (card.kind === 'wise') {
-      const balEUR = balCcy === 'MXN' ? balNum / rate : balNum;
-      onSave({ wiseName: name.trim() || 'Wise', wiseType: cardType, wiseCardColor: cardColor, wiseBalanceEUR: balEUR });
-    } else {
-      const balMXN = balCcy === 'EUR' ? balNum * rate : balNum;
-      onSave({ cashName: name.trim() || 'Cash', cashType: cardType, cashCardColor: cardColor, cashBalanceMXN: balMXN });
-    }
+    const acc    = card.account;
+    const updatedAcc: Account = {
+      ...acc,
+      name:      name.trim() || acc.name,
+      type:      cardType,
+      cardColor,
+      balance:   balNum,
+      currency:  balCcy,
+    };
+    const accounts = (settings.accounts ?? []).map(a => a.id === acc.id ? updatedAcc : a);
+    onSave({ accounts });
     onClose();
   }
 
   if (!card) return null;
   const isPot      = card.kind === 'pot';
-  const sheetTitle = isPot ? card.pot.name
-    : card.kind === 'wise' ? (settings.wiseName ?? 'Wise') : (settings.cashName ?? 'Cash');
+  const sheetTitle = isPot ? card.pot.name : card.account.name;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -368,7 +468,7 @@ function ManageCardSheet({ visible, onClose, card, settings, appData, onSave }: 
                   ))}
                 </View>
               </View>
-              {card.kind === 'wise' && suggestedEUR > 0 ? (
+              {card.kind === 'account' && card.account.currency === 'EUR' && suggestedEUR > 0 ? (
                 <TouchableOpacity onPress={() => { setBalance(suggestedEUR.toFixed(2)); setBalCcy('EUR'); }}>
                   <Text style={styles.balanceHint}>Suggested: {formatEUR(suggestedEUR)}  (Income − Bills − Savings)  — tap to use</Text>
                 </TouchableOpacity>
@@ -416,28 +516,126 @@ function AllTransactionsModal({ visible, onClose, title, txs, rate }: {
   );
 }
 
+// ─── Delete confirm bottom sheet ─────────────────────────────────────────────
+function DeleteConfirmSheet({ visible, onClose, onConfirm, cardName }: {
+  visible: boolean; onClose: () => void; onConfirm: () => void; cardName: string;
+}) {
+  const translateY      = useRef(new Animated.Value(400)).current;
+  const backdropOpacity = useRef(new Animated.Value(0)).current;
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setShown(true);
+      Animated.parallel([
+        Animated.spring(translateY, { toValue: 0, tension: 80, friction: 20, useNativeDriver: true }),
+        Animated.timing(backdropOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+    } else {
+      Animated.parallel([
+        Animated.timing(translateY, { toValue: 400, duration: 260, useNativeDriver: true }),
+        Animated.timing(backdropOpacity, { toValue: 0, duration: 220, useNativeDriver: true }),
+      ]).start(() => setShown(false));
+    }
+  }, [visible]);
+
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderMove: (_, g) => { if (g.dy > 0) translateY.setValue(g.dy); },
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 80 || g.vy > 0.5) {
+        onClose();
+      } else {
+        Animated.spring(translateY, { toValue: 0, tension: 80, friction: 20, useNativeDriver: true }).start();
+      }
+    },
+  })).current;
+
+  if (!shown) return null;
+
+  return (
+    <Modal visible={shown} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+      {/* Backdrop — taps dismiss, fades independently of sheet */}
+      <Animated.View style={[StyleSheet.absoluteFill, dc.backdrop, { opacity: backdropOpacity }]}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
+      </Animated.View>
+
+      {/* Sheet — anchored to bottom, slides up to its own height */}
+      <Animated.View style={[dc.sheet, { transform: [{ translateY }] }]} {...pan.panHandlers}>
+        <View style={dc.handle} />
+        <TouchableOpacity style={dc.closeBtn} onPress={onClose} activeOpacity={0.7}>
+          <Text style={dc.closeTxt}>✕</Text>
+        </TouchableOpacity>
+        <Text style={dc.title}>Delete account?</Text>
+        <Text style={dc.subtitle}>This action cannot be undone.</Text>
+        <View style={dc.divider} />
+        <PillButton
+          label={`Delete ${cardName}`}
+          variant="danger"
+          onPress={onConfirm}
+          style={{ alignSelf: 'stretch' }}
+        />
+        <TouchableOpacity onPress={onClose} style={dc.cancelRow} activeOpacity={0.7}>
+          <Text style={dc.cancelTxt}>Cancel</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    </Modal>
+  );
+}
+
+const dc = StyleSheet.create({
+  backdrop: { backgroundColor: 'rgba(0,0,0,0.65)' },
+  sheet: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    backgroundColor: '#1C1D1A',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 52,
+  },
+  handle: {
+    width: 36, height: 4, borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignSelf: 'center', marginBottom: 20,
+  },
+  closeBtn: {
+    position: 'absolute', top: 16, right: 20,
+    width: 30, height: 30, borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  closeTxt:  { fontFamily: fonts.regular, fontSize: 13, color: 'rgba(255,255,255,0.80)', lineHeight: 15 },
+  title:     { fontFamily: fonts.semiBold, fontSize: 20, lineHeight: 26, color: colors.text, marginBottom: 8 },
+  subtitle:  { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textMuted, marginBottom: 24 },
+  divider:   { height: 1, backgroundColor: colors.divider, marginBottom: 24 },
+  cancelRow: { alignItems: 'center', marginTop: 14 },
+  cancelTxt: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 20, color: colors.textMuted },
+});
+
 // ─── Card detail sheet ────────────────────────────────────────────────────────
-function CardDetailSheet({ visible, onClose, card, settings, appData, onSave }: {
+function CardDetailSheet({ visible, onClose, card, settings, appData, onSave, onDelete }: {
   visible: boolean; onClose: () => void; card: CardItem | null;
   settings: AppData['settings']; appData: AppData;
   onSave: (updates: Partial<AppSettings>) => void;
+  onDelete: (accountId: string) => void;
 }) {
-  const [showEdit, setShowEdit] = useState(false);
+  const [showEdit,   setShowEdit]   = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
   const rate = settings.exchangeRate;
 
   if (!card) return null;
 
   const isPot    = card.kind === 'pot';
-  const cardName = isPot ? card.pot.name
-    : card.kind === 'wise' ? (settings.wiseName ?? 'Wise') : (settings.cashName ?? 'Cash');
+  const cardName = isPot ? card.pot.name : card.account.name;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <SlideModal visible={visible} onHide={onClose}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['bottom']}>
         <ScreenHeader title={cardName} onBack={onClose} />
         <ScrollView contentContainerStyle={{ paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
           <View style={styles.detailCardWrap}>
-            <AccountCardView card={card} settings={settings} rate={rate} />
+            <AccountCardView card={card} rate={rate} />
           </View>
           {!isPot && (
             <>
@@ -459,6 +657,14 @@ function CardDetailSheet({ visible, onClose, card, settings, appData, onSave }: 
                 <Text style={styles.manageRowLabel}>Edit card</Text>
                 <Text style={styles.manageChevron}>›</Text>
               </TouchableOpacity>
+
+              <TouchableOpacity style={styles.manageRow} activeOpacity={0.65} onPress={() => setShowDelete(true)}>
+                <View style={[styles.manageIconWrap, styles.manageIconDanger]}>
+                  <Text style={styles.manageIconDangerTxt}>⌫</Text>
+                </View>
+                <Text style={styles.manageRowLabel}>Delete account</Text>
+                <Text style={styles.manageChevron}>›</Text>
+              </TouchableOpacity>
             </>
           )}
         </ScrollView>
@@ -471,7 +677,19 @@ function CardDetailSheet({ visible, onClose, card, settings, appData, onSave }: 
         appData={appData}
         onSave={onSave}
       />
-    </Modal>
+      {!isPot && (
+        <DeleteConfirmSheet
+          visible={showDelete}
+          onClose={() => setShowDelete(false)}
+          cardName={cardName}
+          onConfirm={() => {
+            setShowDelete(false);
+            onClose();
+            if (card.kind === 'account') onDelete(card.account.id);
+          }}
+        />
+      )}
+    </SlideModal>
   );
 }
 
@@ -570,9 +788,12 @@ function BudgetTab({ data, rate, onManageEnvelope, onAddEnvelope, onReload }: {
           </View>
         </View>
 
-        <TouchableOpacity style={styles.cleoBtn} activeOpacity={0.85} onPress={onAddEnvelope}>
-          <Text style={styles.cleoBtnTxt}>{envelopes.length === 0 ? 'Set up a budget' : 'Manage budgets'}</Text>
-        </TouchableOpacity>
+        <PillButton
+          label={envelopes.length === 0 ? 'Set up a budget' : 'Manage budgets'}
+          onPress={onAddEnvelope}
+          variant="secondary"
+          activeOpacity={0.85}
+        />
       </View>
 
       {envelopes.length === 0 ? (
@@ -640,13 +861,14 @@ export default function DashboardScreen() {
   const [data,          setData]          = useState<AppData | null>(null);
   const [tab,           setTab]           = useState<Tab>('overview');
   const [activeCardIdx, setActive]        = useState(0);
-  const [showSettings,   setShowSettings]  = useState(false);
-  const [showAllTx,      setShowAllTx]     = useState(false);
-  const [showCardDetail, setShowCardDetail]= useState(false);
-  const [detailCard,     setDetailCard]    = useState<CardItem | null>(null);
-  const [showBudgetForm, setShowBudgetForm]= useState(false);
-  const [editingEnv,    setEditingEnv]    = useState<Envelope | undefined>(undefined);
-  const [showExpense,   setShowExpense]   = useState(false);
+  const [showSettings,     setShowSettings]     = useState(false);
+  const [showAllTx,        setShowAllTx]        = useState(false);
+  const [showCardDetail,   setShowCardDetail]   = useState(false);
+  const [detailCard,       setDetailCard]       = useState<CardItem | null>(null);
+  const [showBudgetForm,   setShowBudgetForm]   = useState(false);
+  const [editingEnv,       setEditingEnv]       = useState<Envelope | undefined>(undefined);
+  const [showExpense,      setShowExpense]      = useState(false);
+  const [showCreateAcct,   setShowCreateAcct]   = useState(false);
 
   const scrollY = useScrollY();
   const insets  = useSafeAreaInsets();
@@ -659,20 +881,24 @@ export default function DashboardScreen() {
   const { settings, envelopes, savingsPots } = data;
   const rate = settings.exchangeRate;
 
+  const accounts   = settings.accounts ?? [];
   const pinnedIds  = settings.dashboardPots ?? [];
   const pinnedPots = pinnedIds.map(id => savingsPots.find(p => p.id === id)).filter(Boolean) as SavingsPot[];
-  const cards: CardItem[] = [{ kind: 'wise' }, { kind: 'cash' }, ...pinnedPots.map(pot => ({ kind: 'pot' as const, pot }))];
-  const safeIdx  = Math.min(activeCardIdx, cards.length - 1);
+  const cards: CardItem[] = [
+    ...accounts.map(account => ({ kind: 'account' as const, account })),
+    ...pinnedPots.map(pot => ({ kind: 'pot' as const, pot })),
+  ];
+  const safeIdx  = cards.length > 0 ? Math.min(activeCardIdx, cards.length - 1) : 0;
   const curCard  = cards[safeIdx];
-  const curTitle = curCard.kind === 'pot' ? curCard.pot.name
-    : curCard.kind === 'wise' ? (settings.wiseName ?? 'Wise') : (settings.cashName ?? 'Cash');
+  const curTitle = curCard?.kind === 'pot' ? curCard.pot.name : curCard?.account?.name ?? '';
 
   const allTx: RichTx[] = envelopes
     .flatMap(env => env.transactions.map(t => ({ ...t, envName: env.name })))
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  const filteredTx: RichTx[] = curCard.kind === 'wise' ? allTx.filter(t => t.account === 'Wise')
-    : curCard.kind === 'cash' ? allTx.filter(t => t.account === 'Cash') : [];
+  const filteredTx: RichTx[] = curCard?.kind === 'account'
+    ? allTx.filter(t => t.account === curCard.account.name)
+    : [];
 
   async function updateSettings(s: typeof settings) {
     const next = { ...data!, settings: s };
@@ -683,10 +909,17 @@ export default function DashboardScreen() {
     await updateSettings({ ...settings, ...updates });
   }
 
+  async function handleDeleteCard(accountId: string) {
+    setActive(0);
+    setShowCardDetail(false);
+    await handleManageSave({ accounts: accounts.filter(a => a.id !== accountId) });
+  }
+
   const initials    = getInitials(settings.ownerName ?? 'SM');
   const avatarColor = settings.avatarColor ?? colors.accent;
 
-  const totalBalanceMXN = toMXN(settings.wiseBalanceEUR ?? 0, rate) + (settings.cashBalanceMXN ?? 0);
+  const totalBalanceMXN = accounts.reduce((sum, acc) =>
+    sum + (acc.currency === 'EUR' ? toMXN(acc.balance, rate) : acc.balance), 0);
 
   // Header occupies: paddingTop(insets.top) + avatar(40) + paddingBottom(14)
   const HEADER_H = insets.top + 54;
@@ -704,6 +937,7 @@ export default function DashboardScreen() {
           >
             <Text style={styles.avatarTxt}>{initials}</Text>
           </TouchableOpacity>
+          <PillButton label="Open" icon="+" variant="tertiary" onPress={() => setShowCreateAcct(true)} />
         </View>
 
         <Animated.ScrollView
@@ -715,25 +949,33 @@ export default function DashboardScreen() {
           )}
           scrollEventThrottle={16}
         >
-          {/* ── Balance hero ─────────────────────────────────── */}
-          <View style={styles.balanceSection}>
-            <Text style={styles.balanceLabel}>Total balance</Text>
-            <Text style={styles.balanceAmount}>{formatMXN(totalBalanceMXN)}</Text>
-          </View>
+          {accounts.length === 0 ? (
+            /* ── Empty state ─────────────────────────────────── */
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyStateTitle}>No accounts yet</Text>
+              <Text style={styles.emptyStateSub}>Add your first account to start tracking your balance</Text>
+              <PillButton label="Open account" icon="+" variant="tertiary" onPress={() => setShowCreateAcct(true)} />
+            </View>
+          ) : (
+            <>
+              {/* ── Balance hero ───────────────────────────────── */}
+              <View style={styles.balanceSection}>
+                <Text style={styles.balanceLabel}>Total balance</Text>
+                <Text style={styles.balanceAmount}>{formatMXN(totalBalanceMXN)}</Text>
+              </View>
+            </>
+          )}
 
           {/* ── Tab selector ───────────────────────────────── */}
           <View style={styles.tabRow}>
             {(['overview', 'budget'] as const).map(t => (
-              <TouchableOpacity
+              <PillButton
                 key={t}
-                style={[styles.tabPill, tab === t && styles.tabPillActive]}
+                label={t.charAt(0).toUpperCase() + t.slice(1)}
                 onPress={() => setTab(t)}
+                variant={tab === t ? 'solid' : 'secondary'}
                 activeOpacity={0.7}
-              >
-                <Text style={[styles.tabTxt, tab === t && styles.tabTxtActive]}>
-                  {t.charAt(0).toUpperCase() + t.slice(1)}
-                </Text>
-              </TouchableOpacity>
+              />
             ))}
           </View>
 
@@ -758,7 +1000,7 @@ export default function DashboardScreen() {
                       activeOpacity={0.92}
                       onPress={() => { setDetailCard(card); setShowCardDetail(true); }}
                     >
-                      <AccountCardView card={card} settings={settings} rate={rate} />
+                      <AccountCardView card={card} rate={rate} />
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -813,8 +1055,10 @@ export default function DashboardScreen() {
       </SlideModal>
       <AllTransactionsModal visible={showAllTx} onClose={() => setShowAllTx(false)}
         title={`${curTitle} transactions`} txs={filteredTx} rate={rate} />
+      <CreateAccountSheet visible={showCreateAcct} onClose={() => setShowCreateAcct(false)}
+        settings={settings} onSave={handleManageSave} />
       <CardDetailSheet visible={showCardDetail} onClose={() => setShowCardDetail(false)}
-        card={detailCard} settings={settings} appData={data} onSave={handleManageSave} />
+        card={detailCard} settings={settings} appData={data} onSave={handleManageSave} onDelete={handleDeleteCard} />
     </>
   );
 }
@@ -831,21 +1075,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingBottom: 14,
     backgroundColor: 'transparent',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   avatarBtn:  { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   avatarTxt:  { fontFamily: fonts.bold, fontSize: 13, color: '#fff', letterSpacing: 0.5 },
 
+  // ── Empty state ─────────────────────────────────────
+  emptyState:      { alignItems: 'center', paddingTop: 48, paddingBottom: 32, gap: 12 },
+  emptyStateTitle: { fontFamily: fonts.semiBold, fontSize: 20, lineHeight: 26, color: colors.text, letterSpacing: -0.3 },
+  emptyStateSub:   { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textMuted, textAlign: 'center', paddingHorizontal: 16 },
+
   // ── Balance hero ───────────────────────────────────
   balanceSection: { paddingBottom: 24 },
   balanceLabel:   { fontFamily: fonts.regular, fontSize: 13, lineHeight: 16, color: colors.textMuted, marginBottom: 4 },
-  balanceAmount:  { fontFamily: fonts.semiBold, fontSize: 22, lineHeight: 28, color: colors.text, letterSpacing: -0.4 },
+  balanceAmount:  { fontFamily: fonts.medium, fontSize: 22, lineHeight: 28, color: colors.text, letterSpacing: -0.4 },
 
   // ── Tab selector ──────────────────────────────────
   tabRow:        { flexDirection: 'row', gap: 8, paddingBottom: 20 },
-  tabPill:       { paddingHorizontal: 18, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
-  tabPillActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tabTxt:        { fontFamily: fonts.semiBold, fontSize: 13, lineHeight: 18, color: colors.textMuted },
-  tabTxtActive:  { color: '#fff' },
 
   // ── Card carousel ─────────────────────────────────
   carouselWrap:    { marginHorizontal: -24, marginBottom: 32 },
@@ -865,8 +1113,8 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6,
   },
   cardBalance: {
-    fontFamily: fonts.regular, fontSize: 26, lineHeight: 32, color: 'rgba(255,255,255,0.72)',
-    letterSpacing: 1.0,
+    fontFamily: fonts.light, fontSize: 26, lineHeight: 32, color: 'rgba(255,255,255,0.72)',
+    letterSpacing: 0.2,
     textShadowColor: 'rgba(0,0,0,0.50)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 8,
   },
   cardBalanceSub: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 15, color: 'rgba(255,255,255,0.35)', marginTop: 4, letterSpacing: 0.5 },
@@ -889,39 +1137,37 @@ const styles = StyleSheet.create({
   // ── Transactions ──────────────────────────────────
   txSection:    { paddingTop: 4 },
   sectionHdr:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  sectionTitle: { fontFamily: fonts.semiBold, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, color: colors.text },
-  seeAll:       { fontFamily: fonts.semiBold, fontSize: 15, lineHeight: 20, color: colors.accent },
+  sectionTitle: { fontFamily: fonts.medium, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, color: colors.text },
+  seeAll:       { fontFamily: fonts.regular, fontSize: 15, lineHeight: 20, color: colors.accent },
 
   txRow:      { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 12 },
   mavWrap:    { alignItems: 'center', justifyContent: 'center' },
   mavLetter:  { fontFamily: fonts.bold, color: '#fff' },
-  txMerchant: { fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.text, letterSpacing: -0.2 },
+  txMerchant: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, color: colors.text, letterSpacing: -0.2 },
   txMeta:     { fontFamily: fonts.regular,  fontSize: 13, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
-  txAmt:      { fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.text, letterSpacing: -0.2 },
+  txAmt:      { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, color: colors.text, letterSpacing: -0.2 },
   txAmtSub:   { fontFamily: fonts.regular,  fontSize: 12, lineHeight: 16, color: colors.textMuted, marginTop: 1, textAlign: 'right' },
   emptyMsg:   { fontFamily: fonts.regular,  fontSize: 15, lineHeight: 22, color: colors.textMuted, textAlign: 'center', paddingTop: 40 },
 
   // ── Budget tab ────────────────────────────────────
   cleoCard:       { backgroundColor: '#47201C', borderRadius: radius.xl, padding: 24, marginBottom: 16, shadowColor: '#47201C', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.22, shadowRadius: 18, elevation: 6 },
   cleoCardHdr:    { marginBottom: 20 },
-  cleoCardTitle:  { fontFamily: fonts.bold,    fontSize: 20, lineHeight: 26, color: '#fff', letterSpacing: -0.3 },
+  cleoCardTitle:  { fontFamily: fonts.semiBold, fontSize: 20, lineHeight: 26, color: '#fff', letterSpacing: -0.3 },
   cleoCardPeriod: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.55)', marginTop: 4 },
   cleoBigAmtSub:  { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.50)', marginBottom: 16 },
   cleoCellRow:    { flexDirection: 'row', marginBottom: 20 },
   cleoCell:       { flex: 1, alignItems: 'center', paddingVertical: 16, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: radius.md },
   cleoCellDivider:{ width: 10 },
   cleoCellLabel:  { fontFamily: fonts.medium, fontSize: 11, lineHeight: 14, color: 'rgba(255,255,255,0.55)', marginTop: 4 },
-  cleoBtn:        { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: radius.pill, paddingVertical: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.20)' },
-  cleoBtnTxt:     { fontFamily: fonts.semiBold, fontSize: 15, lineHeight: 22, color: '#fff' },
 
   envCard:       { borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1.5, borderColor: colors.glassBorder, marginBottom: 12, ...shadow.glass },
   envCardBlur:   { width: '100%' },
   envCardInner:  { backgroundColor: colors.glass, padding: 20 },
   envHdr:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
-  envName:       { fontFamily: fonts.semiBold, fontSize: 17, lineHeight: 24, letterSpacing: -0.1, color: colors.text },
+  envName:       { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24, letterSpacing: -0.1, color: colors.text },
   envCat:        { fontFamily: fonts.regular,  fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: 2 },
   envPeriodBadge:{ backgroundColor: 'rgba(192,88,26,0.10)', borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 },
-  envPeriodTxt:  { fontFamily: fonts.semiBold, fontSize: 10, lineHeight: 14, color: colors.accent, letterSpacing: 0.5, textTransform: 'uppercase' },
+  envPeriodTxt:  { fontFamily: fonts.medium, fontSize: 10, lineHeight: 14, color: colors.accent, letterSpacing: 0.5, textTransform: 'uppercase' },
   envLeft:       { fontFamily: fonts.regular,  fontSize: 14, lineHeight: 20, color: colors.textSub },
   envFooter:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
   envSub:        { fontFamily: fonts.regular,  fontSize: 12, lineHeight: 16, color: colors.textMuted },
@@ -933,11 +1179,13 @@ const styles = StyleSheet.create({
   // ── Card detail sheet ─────────────────────────────
   detailCardWrap:    { paddingHorizontal: 24, paddingVertical: 32, alignItems: 'center' },
   manageSectionHdr:  { paddingHorizontal: 24, paddingTop: 4, paddingBottom: 0 },
-  manageSectionTitle:{ fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.text, marginBottom: 6 },
+  manageSectionTitle:{ fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, color: colors.text, marginBottom: 6 },
   manageSectionLine: { height: 1, backgroundColor: colors.divider },
   manageRow:         { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 24, gap: 16 },
   manageRowDivider:  { height: 1, backgroundColor: colors.divider, marginLeft: 24 + 36 + 16 },
-  manageIconWrap:    { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  manageIconWrap:       { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  manageIconDanger:     { borderColor: 'rgba(200,60,60,0.45)', backgroundColor: 'rgba(200,60,60,0.10)' },
+  manageIconDangerTxt:  { fontSize: 18, color: colors.expense },
   manageRowLabel:    { flex: 1, fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, color: colors.text },
   manageChevron:     { fontFamily: fonts.regular, fontSize: 20, lineHeight: 24, color: colors.textMuted },
 
@@ -968,7 +1216,7 @@ const styles = StyleSheet.create({
   pillTxtOn:     { color: '#fff' },
   amountRow:     { flexDirection: 'row', gap: 10, alignItems: 'center' },
   amountWrap:    { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14 },
-  currSymbol:    { fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.textSub, marginRight: 6 },
+  currSymbol:    { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: colors.textSub, marginRight: 6 },
   amountInput:   { flex: 1, paddingVertical: 14, fontFamily: fonts.medium, fontSize: 22, color: colors.text },
   currToggle:    { flexDirection: 'column', gap: 4 },
   primaryBtn:    { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center', marginTop: 16 },

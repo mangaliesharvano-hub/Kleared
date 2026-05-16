@@ -665,7 +665,7 @@ const styles = StyleSheet.create({
   cardLeft:     { ...type.sub, color: colors.textSub },
   cardSub:      { ...type.sub, color: colors.textMuted, marginTop: 2, fontSize: 12 },
   periodBadge:  { backgroundColor: 'rgba(192,88,26,0.10)', borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8 },
-  periodBadgeTxt: { fontSize: 10, fontFamily: fonts.semiBold, color: colors.accent, letterSpacing: 0.4, textTransform: 'uppercase' },
+  periodBadgeTxt: { fontSize: 10, fontFamily: fonts.medium, color: colors.accent, letterSpacing: 0.4, textTransform: 'uppercase' },
 
   // Transaction form
   formScroll: { padding: 20, paddingBottom: 60, gap: 4 },
@@ -696,7 +696,7 @@ const styles = StyleSheet.create({
 
   amountRow:  { flexDirection: 'row', gap: 10, alignItems: 'center' },
   amountWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14 },
-  currSymbol: { ...type.body, fontFamily: fonts.semiBold, color: colors.textSub, marginRight: 6 },
+  currSymbol: { ...type.body, fontFamily: fonts.regular, color: colors.textSub, marginRight: 6 },
   amountInput:{ flex: 1, paddingVertical: 14, fontSize: 22, fontFamily: fonts.medium, color: colors.text },
   currToggle: { flexDirection: 'column', gap: 4 },
 
@@ -712,7 +712,7 @@ const styles = StyleSheet.create({
   txMeta:     { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' },
   txDate:     { fontSize: 12, color: colors.textMuted },
   txBadge:    { backgroundColor: 'rgba(192,88,26,0.10)', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  txBadgeTxt: { fontSize: 10, fontFamily: fonts.semiBold, color: colors.accent, letterSpacing: 0.3 },
+  txBadgeTxt: { fontSize: 10, fontFamily: fonts.medium, color: colors.accent, letterSpacing: 0.3 },
   txNote:     { fontSize: 12, color: colors.textMuted, flexShrink: 1 },
   txAmt:      { ...type.body, fontFamily: fonts.medium, color: colors.text },
 

@@ -52,7 +52,7 @@ export const fs = StyleSheet.create({
   pillTxtOn:  { color: '#fff' },
   amountRow:  { flexDirection: 'row', gap: 10, alignItems: 'center' },
   amountWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14 },
-  currSymbol: { fontFamily: fonts.semiBold, fontSize: 16, lineHeight: 22, color: colors.textSub, marginRight: 6 },
+  currSymbol: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: colors.textSub, marginRight: 6 },
   amountInput:{ flex: 1, paddingVertical: 14, fontFamily: fonts.medium, fontSize: 22, color: colors.text },
   currToggle: { flexDirection: 'column', gap: 4 },
   primaryBtn: { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center', marginTop: 16 },

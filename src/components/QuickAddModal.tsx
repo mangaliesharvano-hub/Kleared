@@ -6,8 +6,7 @@ import { adjustBalance } from '../utils/balance';
 import { colors, fonts } from '../theme';
 import FormSheet, { fs } from './FormSheet';
 
-const ACCOUNTS:   Array<'Wise' | 'Cash'> = ['Wise', 'Cash'];
-const CURRENCIES: Array<'MXN' | 'EUR'>   = ['MXN', 'EUR'];
+const CURRENCIES: Array<'MXN' | 'EUR'> = ['MXN', 'EUR'];
 
 function formatDate(d: Date): string {
   return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -24,36 +23,47 @@ interface Props {
 }
 
 export default function QuickAddModal({ visible, onClose, onSaved }: Props) {
-  const [date,      setDate]      = useState(new Date());
-  const [store,     setStore]     = useState('');
-  const [account,   setAccount]   = useState<'Wise' | 'Cash'>('Wise');
-  const [envId,     setEnvId]     = useState('env-1');
-  const [amount,    setAmount]    = useState('');
-  const [currency,  setCurrency]  = useState<'MXN' | 'EUR'>('MXN');
-  const [notes,     setNotes]     = useState('');
-  const [envelopes, setEnvelopes] = useState<{ id: string; name: string }[]>([]);
+  const [date,        setDate]        = useState(new Date());
+  const [store,       setStore]       = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [envId,       setEnvId]       = useState('');
+  const [amount,      setAmount]      = useState('');
+  const [currency,    setCurrency]    = useState<'MXN' | 'EUR'>('MXN');
+  const [notes,       setNotes]       = useState('');
+  const [accounts,    setAccounts]    = useState<{ name: string; currency: 'EUR' | 'MXN' }[]>([]);
+  const [envelopes,   setEnvelopes]   = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
-    if (visible) {
-      loadData().then((d) => {
-        setEnvelopes(d.envelopes.map((e) => ({ id: e.id, name: e.name })));
-        if (d.envelopes.length) setEnvId(d.envelopes[0].id);
-      });
-      setDate(new Date());
-      setStore(''); setAmount(''); setNotes('');
-      setAccount('Wise'); setCurrency('MXN');
-    }
+    if (!visible) return;
+    loadData().then((d) => {
+      const accs = d.settings.accounts ?? [];
+      setAccounts(accs.map(a => ({ name: a.name, currency: a.currency })));
+      if (accs.length > 0) {
+        setAccountName(accs[0].name);
+        setCurrency(accs[0].currency);
+      }
+      setEnvelopes(d.envelopes.map((e) => ({ id: e.id, name: e.name })));
+      if (d.envelopes.length) setEnvId(d.envelopes[0].id);
+    });
+    setDate(new Date());
+    setStore(''); setAmount(''); setNotes('');
   }, [visible]);
+
+  function selectAccount(name: string) {
+    setAccountName(name);
+    const acc = accounts.find(a => a.name === name);
+    if (acc) setCurrency(acc.currency);
+  }
 
   async function handleSave() {
     const parsed = parseFloat(amount.replace(',', '.'));
-    if (!store.trim())              { Alert.alert('Missing store',  'Please enter a store or merchant name.'); return; }
-    if (isNaN(parsed) || parsed <= 0) { Alert.alert('Invalid amount', 'Please enter a valid amount.');         return; }
+    if (!store.trim())                { Alert.alert('Missing store',  'Please enter a store or merchant name.'); return; }
+    if (isNaN(parsed) || parsed <= 0) { Alert.alert('Invalid amount', 'Please enter a valid amount.');          return; }
 
     const data = await loadData();
     const tx = {
       id: generateId(), amount: parsed, currency,
-      note: notes.trim(), date: date.toISOString(), store: store.trim(), account,
+      note: notes.trim(), date: date.toISOString(), store: store.trim(), account: accountName,
     };
     const updated = {
       ...data,
@@ -70,7 +80,6 @@ export default function QuickAddModal({ visible, onClose, onSaved }: Props) {
   return (
     <FormSheet visible={visible} onClose={onClose} title="Add Expense">
 
-      {/* Date */}
       <Text style={fs.label}>Date</Text>
       <View style={styles.dateRow}>
         <TouchableOpacity style={styles.dateArrow} onPress={() => setDate(addDays(date, -1))}>
@@ -79,37 +88,32 @@ export default function QuickAddModal({ visible, onClose, onSaved }: Props) {
         <View style={styles.dateDisplay}>
           <Text style={styles.dateTxt}>{formatDate(date)}</Text>
         </View>
-        <TouchableOpacity
-          style={styles.dateArrow}
-          onPress={() => setDate(addDays(date, 1))}
-          disabled={date >= new Date()}
-        >
+        <TouchableOpacity style={styles.dateArrow} onPress={() => setDate(addDays(date, 1))} disabled={date >= new Date()}>
           <Text style={[styles.dateArrowTxt, date >= new Date() && { opacity: 0.25 }]}>›</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Store / Merchant */}
       <Text style={fs.label}>Store / Merchant</Text>
       <TextInput
         style={fs.input}
         placeholder="e.g. Walmart, Oxxo, Uber…"
         placeholderTextColor={colors.textMuted}
-        value={store}
-        onChangeText={setStore}
-        autoCapitalize="words"
+        value={store} onChangeText={setStore} autoCapitalize="words"
       />
 
-      {/* Account */}
-      <Text style={fs.label}>Account</Text>
-      <View style={fs.pillRow}>
-        {ACCOUNTS.map((a) => (
-          <TouchableOpacity key={a} style={[fs.pill, account === a && fs.pillOn]} onPress={() => setAccount(a)}>
-            <Text style={[fs.pillTxt, account === a && fs.pillTxtOn]}>{a}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      {accounts.length > 0 && (
+        <>
+          <Text style={fs.label}>Account</Text>
+          <View style={fs.pillRow}>
+            {accounts.map((a) => (
+              <TouchableOpacity key={a.name} style={[fs.pill, accountName === a.name && fs.pillOn]} onPress={() => selectAccount(a.name)}>
+                <Text style={[fs.pillTxt, accountName === a.name && fs.pillTxtOn]}>{a.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </>
+      )}
 
-      {/* Category */}
       <Text style={fs.label}>Category</Text>
       <View style={fs.pillRow}>
         {envelopes.map((e) => (
@@ -119,18 +123,13 @@ export default function QuickAddModal({ visible, onClose, onSaved }: Props) {
         ))}
       </View>
 
-      {/* Amount */}
       <Text style={fs.label}>Amount</Text>
       <View style={fs.amountRow}>
         <View style={fs.amountWrap}>
           <Text style={fs.currSymbol}>{currency === 'MXN' ? 'MX$' : '€'}</Text>
           <TextInput
-            style={fs.amountInput}
-            placeholder="0.00"
-            placeholderTextColor={colors.textMuted}
-            keyboardType="decimal-pad"
-            value={amount}
-            onChangeText={setAmount}
+            style={fs.amountInput} placeholder="0.00" placeholderTextColor={colors.textMuted}
+            keyboardType="decimal-pad" value={amount} onChangeText={setAmount}
           />
         </View>
         <View style={fs.currToggle}>
@@ -142,16 +141,11 @@ export default function QuickAddModal({ visible, onClose, onSaved }: Props) {
         </View>
       </View>
 
-      {/* Notes */}
       <Text style={fs.label}>Notes  <Text style={fs.optional}>(optional)</Text></Text>
       <TextInput
-        style={[fs.input, fs.notesInput]}
-        placeholder="Any extra details…"
-        placeholderTextColor={colors.textMuted}
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-        numberOfLines={3}
+        style={[fs.input, fs.notesInput]} placeholder="Any extra details…"
+        placeholderTextColor={colors.textMuted} value={notes} onChangeText={setNotes}
+        multiline numberOfLines={3}
       />
 
       <TouchableOpacity style={fs.primaryBtn} onPress={handleSave}>

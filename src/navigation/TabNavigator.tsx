@@ -5,12 +5,13 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import DashboardScreen from '../screens/DashboardScreen';
 import AskKleanScreen  from '../screens/AskKleanScreen';
 import FundsScreen     from '../screens/FundsScreen';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 
 const Tab = createBottomTabNavigator();
 const { width: W } = Dimensions.get('window');
@@ -41,15 +42,17 @@ const NAV_TABS: { name: string; label: string; slot: number; svgPath?: string; s
 
 const ROUTE_SLOT: Record<string, number> = { Dashboard: 0, AskKlean: 1, Funds: 2 };
 
-const BAR_H      = 72;
-const SAFE_BOT   = Platform.OS === 'ios' ? 34 : 14;
-const WRAPPER_H  = BAR_H + SAFE_BOT;
-const SLOT_W     = W / 3;
-const INDICATOR_W = 20;
+// Pill floats above the home indicator
+const PILL_MARGIN = 24;          // left/right margin from screen edge
+const PILL_W      = W - PILL_MARGIN * 2;
+const PILL_H      = 66;
+const SAFE_BOT    = Platform.OS === 'ios' ? 34 : 16;
+const BOTTOM_GAP  = 10;          // gap between pill bottom and safe area bottom
 
-function slotCenterX(slot: number): number {
-  return SLOT_W * (slot + 0.5);
-}
+const SLOT_W        = PILL_W / NAV_TABS.length;
+const BUBBLE_INSET  = 10;                        // px inset from each side of the slot
+const BUBBLE_W      = SLOT_W - BUBBLE_INSET * 2;
+const BUBBLE_H      = PILL_H - 10;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -62,20 +65,24 @@ function TabItem({
   useEffect(() => {
     Animated.spring(anim, {
       toValue: active ? 1 : 0,
-      tension: 160, friction: 16,
+      tension: 200, friction: 20,
       useNativeDriver: false,
     }).start();
   }, [active]);
 
-  const iconColor  = anim.interpolate({ inputRange: [0, 1], outputRange: [colors.textMuted, colors.accent] });
-  const iconScale  = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] });
-  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: [colors.textMuted, colors.accent] });
+  const iconColor  = anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(255,255,255,0.40)', 'rgba(255,255,255,0.96)'] });
+  const iconScale  = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
+  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(255,255,255,0.32)', 'rgba(255,255,255,0.90)'] });
 
   return (
-    <TouchableOpacity style={styles.tabItem} onPress={onPress} activeOpacity={0.7}>
+    <TouchableOpacity
+      style={styles.tabItem}
+      onPress={onPress}
+      activeOpacity={0.75}
+    >
       <Animated.View style={{ alignItems: 'center', transform: [{ scale: iconScale }] }}>
         {svgPath ? (
-          <Svg width={22} height={22} viewBox={svgViewBox ?? '0 0 48 48'}>
+          <Svg width={20} height={20} viewBox={svgViewBox ?? '0 0 48 48'}>
             <AnimatedPath d={svgPath} fill={iconColor} />
           </Svg>
         ) : (
@@ -89,22 +96,18 @@ function TabItem({
 
 function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const activeRoute = state.routes[state.index]?.name ?? '';
-  const activeSlot  = ROUTE_SLOT[activeRoute] ?? -1;
+  const activeSlot  = ROUTE_SLOT[activeRoute] ?? 0;
 
-  const indicatorX   = useRef(new Animated.Value(slotCenterX(0))).current;
-  const indicatorOpa = useRef(new Animated.Value(1)).current;
+  // bubbleX is the LEFT edge of the sliding bubble within the pill
+  const bubbleX = useRef(new Animated.Value(activeSlot * SLOT_W + BUBBLE_INSET)).current;
 
   useEffect(() => {
-    if (activeSlot >= 0) {
-      Animated.spring(indicatorX, {
-        toValue: slotCenterX(activeSlot),
-        tension: 200, friction: 22,
-        useNativeDriver: true,
-      }).start();
-      Animated.timing(indicatorOpa, { toValue: 1, duration: 180, useNativeDriver: true }).start();
-    } else {
-      Animated.timing(indicatorOpa, { toValue: 0, duration: 150, useNativeDriver: true }).start();
-    }
+    Animated.spring(bubbleX, {
+      toValue: activeSlot * SLOT_W + BUBBLE_INSET,
+      tension: 160,
+      friction: 20,
+      useNativeDriver: true,
+    }).start();
   }, [activeSlot]);
 
   const tabAnims = useRef(
@@ -112,34 +115,52 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   ).current;
 
   return (
-    <View style={styles.wrapper} pointerEvents="box-none">
-      <BlurView intensity={60} tint="light" style={StyleSheet.absoluteFill} />
-      <View style={styles.glassOverlay} pointerEvents="none" />
+    // Outer wrapper: floats above safe area, full-width, passthrough for touches outside pill
+    <View
+      style={styles.outerWrapper}
+      pointerEvents="box-none"
+    >
+      {/* The glassmorphic pill */}
+      <View style={styles.pill}>
 
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.indicator,
-          {
-            opacity:   indicatorOpa,
-            transform: [{ translateX: Animated.subtract(indicatorX, INDICATOR_W / 2) }],
-          },
-        ]}
-      />
+        {/* Layer 1: frosted blur */}
+        <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} />
 
-      <View style={styles.row}>
-        {NAV_TABS.map((tab, idx) => (
-          <TabItem
-            key={tab.name}
-            label={tab.label}
-            svgPath={tab.svgPath}
-            svgViewBox={tab.svgViewBox}
-            icon={tab.icon}
-            active={activeRoute === tab.name}
-            onPress={() => navigation.navigate(tab.name)}
-            anim={tabAnims[idx]}
-          />
-        ))}
+        {/* Layer 2: dark tinted glass overlay */}
+        <View style={styles.glassOverlay} pointerEvents="none" />
+
+        {/* Layer 3: top-left glass sheen (same technique as cards) */}
+        <LinearGradient
+          colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.00)']}
+          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        {/* Sliding bubble — full slot width, slides with spring */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.bubble,
+            { transform: [{ translateX: bubbleX }] },
+          ]}
+        />
+
+        {/* Tab items row */}
+        <View style={styles.row}>
+          {NAV_TABS.map((tab, idx) => (
+            <TabItem
+              key={tab.name}
+              label={tab.label}
+              svgPath={tab.svgPath}
+              svgViewBox={tab.svgViewBox}
+              icon={tab.icon}
+              active={activeRoute === tab.name}
+              onPress={() => navigation.navigate(tab.name)}
+              anim={tabAnims[idx]}
+            />
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -159,45 +180,60 @@ export default function TabNavigator() {
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    position:      'absolute',
-    bottom:         0,
-    left:           0,
-    width:          W,
-    height:         WRAPPER_H,
-    overflow:       'hidden',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.72)',
-    shadowColor:    '#000000',
-    shadowOffset:   { width: 0, height: -2 },
-    shadowOpacity:  0.08,
-    shadowRadius:   20,
-    elevation:      12,
+  // Transparent full-width container that positions the pill above safe area
+  outerWrapper: {
+    position:        'absolute',
+    bottom:           SAFE_BOT + BOTTOM_GAP,
+    left:             PILL_MARGIN,
+    right:            PILL_MARGIN,
+    height:           PILL_H,
   },
+
+  // The glassmorphic pill
+  pill: {
+    flex:             1,
+    borderRadius:     PILL_H / 2,
+    overflow:        'hidden',
+    borderWidth:      1,
+    borderColor:     'rgba(255,255,255,0.32)',
+    shadowColor:     '#000',
+    shadowOffset:    { width: 0, height: 8 },
+    shadowOpacity:    0.40,
+    shadowRadius:     24,
+    elevation:        16,
+  },
+
   glassOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(14,15,12,0.55)',
+    backgroundColor: 'rgba(14,15,12,0.42)',
   },
+
+  // Sliding bubble — full slot width, pill-shaped
+  bubble: {
+    position:        'absolute',
+    top:             (PILL_H - BUBBLE_H) / 2,
+    left:             0,
+    width:            BUBBLE_W,
+    height:           BUBBLE_H,
+    borderRadius:     BUBBLE_H / 2,
+    backgroundColor: 'rgba(255,255,255,0.11)',
+    borderWidth:      1,
+    borderColor:     'rgba(255,255,255,0.16)',
+  },
+
   row: {
     flexDirection: 'row',
-    height:         BAR_H,
-    alignItems:     'center',
+    height:         PILL_H,
+    alignItems:    'center',
   },
+
   tabItem: {
-    width:           SLOT_W,
-    height:          BAR_H,
-    alignItems:      'center',
-    justifyContent:  'center',
+    width:          SLOT_W,
+    height:         PILL_H,
+    alignItems:     'center',
+    justifyContent: 'center',
   },
-  tabIcon:  { fontSize: 20, marginBottom: 3 },
-  tabLabel: { fontFamily: fonts.semiBold, fontSize: 10, lineHeight: 14, letterSpacing: 0.3 },
-  indicator: {
-    position:        'absolute',
-    top:              0,
-    left:             0,
-    width:            INDICATOR_W,
-    height:           2.5,
-    borderRadius:     2,
-    backgroundColor:  colors.accent,
-  },
+
+  tabIcon:  { fontSize: 19, marginBottom: 3 },
+  tabLabel: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 14, letterSpacing: 0.3 },
 });

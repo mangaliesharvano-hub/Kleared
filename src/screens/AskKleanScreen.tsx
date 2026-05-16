@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
     borderColor:     'rgba(255,255,255,0.20)',
     padding:         16,
   },
-  confirmTitle:   { fontSize: 11, fontFamily: fonts.bold, color: 'rgba(255,255,255,0.55)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
+  confirmTitle:   { fontSize: 11, fontFamily: fonts.semiBold, color: 'rgba(255,255,255,0.55)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
   confirmSummary: { fontSize: 15, color: '#fff', marginBottom: 14, lineHeight: 22 },
   confirmBtns:    { flexDirection: 'row', gap: 10 },
   confirmCancel:  { flex: 1, paddingVertical: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', alignItems: 'center' },

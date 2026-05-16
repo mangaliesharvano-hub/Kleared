@@ -1,3 +1,12 @@
+export interface Account {
+  id: string;
+  name: string;
+  type: string;           // 'Daily' | 'Personal' | 'Business' | 'Cash' | 'Savings' | 'Other'
+  currency: 'EUR' | 'MXN';
+  balance: number;        // always in native currency
+  cardColor: string;      // CARD_PALETTE id (e.g. 'ember', 'ocean')
+}
+
 export interface Transaction {
   id: string;
   amount: number;
@@ -5,7 +14,7 @@ export interface Transaction {
   note: string;
   date: string; // ISO date string
   store?: string;
-  account?: 'Wise' | 'Cash';
+  account?: string; // account name — matches Account.name for balance tracking
 }
 
 export interface Envelope {
@@ -42,23 +51,27 @@ export interface SavingsPot {
 }
 
 export interface AppSettings {
-  exchangeRate: number;   // EUR to MXN
-  currentMonth: string;   // e.g. "2026-05"
-  ownerName: string;      // e.g. "Sharvano Mangalie"
-  displayName: string;    // e.g. "Mangalie Family"
-  avatarColor: string;    // hex background colour for avatar circle
+  exchangeRate: number;
+  currentMonth: string;
+  ownerName: string;
+  displayName: string;
+  avatarColor: string;
+  accounts?: Account[];
+  dashboardPots?: string[];
+  budgetStartDay?: number;
+
+  // ── Legacy fields kept for one-time migration only ──────────────────────────
   wiseBalanceEUR?: number;
   cashBalanceMXN?: number;
-  dashboardPots?: string[]; // savingsPot IDs pinned as account cards
   wiseName?: string;
   cashName?: string;
   wiseType?: string;
   cashType?: string;
   wiseCardColor?: string;
   cashCardColor?: string;
+  openAccounts?: Array<'wise' | 'cash'>;
   wiseMonthlyEUR?: number;
   cashMonthlyMXN?: number;
-  budgetStartDay?: number;  // day-of-month the budget period begins (1–28)
 }
 
 export interface AppData {

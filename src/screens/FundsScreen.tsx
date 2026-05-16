@@ -451,10 +451,10 @@ const styles = StyleSheet.create({
     elevation:       5,
   },
   bubbleHdr:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  bubbleTitle:      { fontSize: 18, fontFamily: fonts.bold, color: '#fff', letterSpacing: -0.2 },
+  bubbleTitle:      { fontSize: 18, fontFamily: fonts.semiBold, color: '#fff', letterSpacing: -0.2 },
   addChip:          { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
-  addChipTxt:       { fontSize: 13, fontFamily: fonts.semiBold, color: '#fff' },
-  bubbleTotalLabel: { fontSize: 11, color: 'rgba(255,255,255,0.55)', fontFamily: fonts.semiBold, textTransform: 'uppercase', letterSpacing: 0.5 },
+  addChipTxt:       { fontSize: 13, fontFamily: fonts.medium, color: '#fff' },
+  bubbleTotalLabel: { fontSize: 11, color: 'rgba(255,255,255,0.55)', fontFamily: fonts.medium, textTransform: 'uppercase', letterSpacing: 0.5 },
   bubbleTotalEUR:   { fontSize: 28, fontFamily: fonts.regular, color: '#fff', letterSpacing: -0.5, marginTop: 4 },
   bubbleTotalMXN:   { fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 2 },
 

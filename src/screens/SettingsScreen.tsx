@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: '#fff',
   },
   editBadgeText: { fontSize: 12, color: '#fff', lineHeight: 16 },
-  heroName: { fontSize: 22, fontFamily: fonts.bold, color: colors.text, letterSpacing: -0.3, marginBottom: 4, textAlign: 'center' },
+  heroName: { fontSize: 22, fontFamily: fonts.semiBold, color: colors.text, letterSpacing: -0.3, marginBottom: 4, textAlign: 'center' },
   heroSub:  { ...type.sub, color: colors.textSub },
 
   section:      { marginBottom: 24 },
