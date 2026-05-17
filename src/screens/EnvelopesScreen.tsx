@@ -13,51 +13,20 @@ import ProgressBar from '../components/ProgressBar';
 import GlassCard from '../components/GlassCard';
 import ScreenHeader from '../components/ScreenHeader';
 import SwipeableRow from '../components/SwipeableRow';
+import DateStepPicker from '../components/DateStepPicker';
+import DeleteLink from '../components/DeleteLink';
 import { formatEUR, formatMXN, toMXN } from '../utils/currency';
 import { generateId } from '../utils/id';
+import { periodStart, addDays } from '../utils/period';
+import { CATEGORIES, PERIODS, Period } from '../constants/envelopes';
 import { colors, fonts, radius, shadow, type } from '../theme';
 import { useScrollY } from '../context/ScrollContext';
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-const CATEGORIES = [
-  'Groceries', 'Dining', 'Transport', 'Fun', 'Health',
-  'Shopping', 'Home', 'Personal', 'Education', 'Travel',
-  'Kids', 'Gifts', 'Subscriptions', 'Other',
-];
-
-const PERIODS = [
-  { key: 'daily',   label: 'Daily' },
-  { key: 'weekly',  label: 'Weekly' },
-  { key: 'monthly', label: 'Monthly' },
-] as const;
-
-type Period = 'daily' | 'weekly' | 'monthly';
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-function periodStart(period: Period): Date {
-  const now = new Date();
-  if (period === 'daily') return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (period === 'weekly') {
-    const day = now.getDay();
-    const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-    return new Date(now.getFullYear(), now.getMonth(), diff);
-  }
-  return new Date(now.getFullYear(), now.getMonth(), 1);
-}
 
 function spentInPeriod(env: Envelope, rate: number): number {
   const start = periodStart(env.period ?? 'monthly');
   return env.transactions
     .filter((t) => new Date(t.date) >= start)
     .reduce((s, t) => s + (t.currency === 'MXN' ? t.amount / rate : t.amount), 0);
-}
-
-function addDays(d: Date, n: number): Date {
-  const r = new Date(d); r.setDate(r.getDate() + n); return r;
-}
-
-function fmtDate(d: Date) {
-  return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 // ─── Envelope Form (create / edit) ───────────────────────────────────────────
@@ -165,11 +134,7 @@ function EnvelopeForm({ initial, title, onSave, onClose, onDelete }: {
           <Text style={styles.primaryBtnTxt}>{title}</Text>
         </TouchableOpacity>
 
-        {onDelete ? (
-          <TouchableOpacity style={styles.deleteEnvBtn} onPress={confirmDelete}>
-            <Text style={styles.deleteEnvTxt}>Delete Envelope</Text>
-          </TouchableOpacity>
-        ) : null}
+        {onDelete ? <DeleteLink label="Delete Envelope" onPress={confirmDelete} /> : null}
 
       </ScrollView>
     </KeyboardAvoidingView>
@@ -225,7 +190,7 @@ type FormData = {
   store:    string;
   amount:   string;
   currency: 'MXN' | 'EUR';
-  account:  'Wise' | 'Cash';
+  account:  string;
   note:     string;
   date:     Date;
 };
@@ -239,7 +204,7 @@ function TransactionForm({ initial, title, onSave, onClose }: {
   const [store,    setStore]    = useState(initial?.store    ?? '');
   const [amount,   setAmount]   = useState(initial?.amount   ?? '');
   const [currency, setCurrency] = useState<'MXN' | 'EUR'>(initial?.currency ?? 'MXN');
-  const [account,  setAccount]  = useState<'Wise' | 'Cash'>(initial?.account  ?? 'Wise');
+  const [account,  setAccount]  = useState(initial?.account ?? 'Wise');
   const [note,     setNote]     = useState(initial?.note     ?? '');
   const [date,     setDate]     = useState(initial?.date     ?? new Date());
 
@@ -258,21 +223,7 @@ function TransactionForm({ initial, title, onSave, onClose }: {
 
         {/* Date */}
         <Text style={styles.formLabel}>Date</Text>
-        <View style={styles.dateRow}>
-          <TouchableOpacity style={styles.dateArrow} onPress={() => setDate(addDays(date, -1))}>
-            <Text style={styles.dateArrowTxt}>‹</Text>
-          </TouchableOpacity>
-          <View style={styles.dateDisplay}>
-            <Text style={styles.dateTxt}>{fmtDate(date)}</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.dateArrow}
-            onPress={() => setDate(addDays(date, 1))}
-            disabled={date >= new Date()}
-          >
-            <Text style={[styles.dateArrowTxt, date >= new Date() && { opacity: 0.25 }]}>›</Text>
-          </TouchableOpacity>
-        </View>
+        <DateStepPicker date={date} onChange={setDate} maxDate={new Date()} />
 
         {/* Store */}
         <Text style={styles.formLabel}>Store / Merchant</Text>
@@ -682,12 +633,6 @@ const styles = StyleSheet.create({
   budgetRow:   { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14 },
   budgetInput: { flex: 1, paddingVertical: 14, fontSize: 22, fontFamily: fonts.medium, color: colors.text },
 
-  dateRow:      { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dateArrow:    { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  dateArrowTxt: { fontSize: 22, color: colors.text, lineHeight: 28 },
-  dateDisplay:  { flex: 1, backgroundColor: colors.inputBg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center' },
-  dateTxt:      { ...type.body, color: colors.text, fontFamily: fonts.medium },
-
   pillRow:   { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill:      { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg },
   pillOn:    { backgroundColor: colors.accent, borderColor: colors.accent },
@@ -702,9 +647,6 @@ const styles = StyleSheet.create({
 
   primaryBtn:    { backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 16, alignItems: 'center', marginTop: 12 },
   primaryBtnTxt: { ...type.body, fontFamily: fonts.semiBold, color: '#fff', fontSize: 16 },
-
-  deleteEnvBtn: { marginTop: 16, alignItems: 'center', paddingVertical: 14 },
-  deleteEnvTxt: { ...type.body, color: colors.expense, fontFamily: fonts.medium },
 
   // Transaction rows
   txRow:      { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.divider, gap: 10 },

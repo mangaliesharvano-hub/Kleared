@@ -5,6 +5,7 @@ import { BlurView } from 'expo-blur';
 import { loadData, saveData } from '../store/storage';
 import { DEFAULT_DATA } from '../constants/defaultData';
 import { AppData } from '../types';
+import { getInitials } from '../utils/text';
 import { colors, fonts, radius, shadow, type } from '../theme';
 import { InlineSlide }  from '../components/SlideScreen';
 import ScreenHeader     from '../components/ScreenHeader';
@@ -12,13 +13,6 @@ import EditFieldScreen   from './EditFieldScreen';
 import ColorPickerScreen from './ColorPickerScreen';
 
 type EditParams = { fieldKey: string; label: string; keyboardType?: 'default' | 'decimal-pad' };
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0][0].toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

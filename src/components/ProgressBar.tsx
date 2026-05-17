@@ -14,6 +14,6 @@ export default function ProgressBar({ progress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  track: { height: 3, backgroundColor: 'rgba(44,18,6,0.10)', borderRadius: 4, overflow: 'hidden', marginTop: 12 },
+  track: { height: 3, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 4, overflow: 'hidden', marginTop: 12 },
   fill:  { height: '100%', borderRadius: 4 },
 });

@@ -9,22 +9,6 @@ export const fonts = {
   bold:     'Inter_700Bold',
 } as const;
 
-// 4-pt spacing scale (Wise)
-export const spacing = {
-  s4:        4,
-  s8:        8,
-  s12:       12,
-  s16:       16,
-  s24:       24,
-  s32:       32,
-  s40:       40,
-  s48:       48,
-  screen:    24,
-  component: 16,
-  section:   32,
-  textGap:   8,
-} as const;
-
 export const colors = {
   // ── Dark base (Wise dark background) ────────────
   bg: '#0E0F0C',
@@ -36,7 +20,6 @@ export const colors = {
   // ── Surfaces ─────────────────────────────────────
   glass:       'rgba(255,255,255,0.07)',
   glassBorder: 'rgba(255,255,255,0.10)',
-  glassDark:   'rgba(0,0,0,0.35)',
 
   // ── Brand accent (warm coral, brighter for dark bg) ──
   accent: '#E0701F',
@@ -56,9 +39,6 @@ export const colors = {
   divider: 'rgba(255,255,255,0.08)',
   inputBg: 'rgba(255,255,255,0.09)',
 
-  // ── Tab bar ───────────────────────────────────────
-  tabBg:     'rgba(14,15,12,0.97)',
-  tabBorder: 'rgba(255,255,255,0.08)',
 };
 
 // Wise mobile border radius scale

@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  View, TouchableOpacity, StyleSheet,
+  View, Text, TouchableOpacity, StyleSheet,
   Platform, Animated, Dimensions,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -10,8 +10,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import DashboardScreen from '../screens/DashboardScreen';
 import AskKleanScreen  from '../screens/AskKleanScreen';
-import FundsScreen     from '../screens/FundsScreen';
-import { fonts } from '../theme';
+import QuickAddModal   from '../components/QuickAddModal';
+import { colors, fonts } from '../theme';
 
 const Tab = createBottomTabNavigator();
 const { width: W } = Dimensions.get('window');
@@ -37,17 +37,19 @@ const HOME_PATH =
 const NAV_TABS: { name: string; label: string; slot: number; svgPath?: string; svgViewBox?: string; icon?: string }[] = [
   { name: 'Dashboard', label: 'Spend',     slot: 0, svgPath: HOME_PATH, svgViewBox: '0 0 48 48' },
   { name: 'AskKlean',  label: 'Ask Klean', slot: 1, icon: '✶' },
-  { name: 'Funds',     label: 'Funds',     slot: 2, icon: '◈' },
 ];
 
-const ROUTE_SLOT: Record<string, number> = { Dashboard: 0, AskKlean: 1, Funds: 2 };
+const ROUTE_SLOT: Record<string, number> = { Dashboard: 0, AskKlean: 1 };
 
 // Pill floats above the home indicator
 const PILL_MARGIN = 24;          // left/right margin from screen edge
-const PILL_W      = W - PILL_MARGIN * 2;
 const PILL_H      = 66;
 const SAFE_BOT    = Platform.OS === 'ios' ? 34 : 16;
 const BOTTOM_GAP  = 10;          // gap between pill bottom and safe area bottom
+
+const ADD_BTN_W   = PILL_H;      // perfect circle — same height as pill
+const ADD_BTN_GAP = 10;
+const PILL_W      = W - PILL_MARGIN * 2 - ADD_BTN_GAP - ADD_BTN_W;
 
 const SLOT_W        = PILL_W / NAV_TABS.length;
 const BUBBLE_INSET  = 10;                        // px inset from each side of the slot
@@ -95,8 +97,9 @@ function TabItem({
 }
 
 function CustomTabBar({ state, navigation }: BottomTabBarProps) {
-  const activeRoute = state.routes[state.index]?.name ?? '';
-  const activeSlot  = ROUTE_SLOT[activeRoute] ?? 0;
+  const activeRoute   = state.routes[state.index]?.name ?? '';
+  const activeSlot    = ROUTE_SLOT[activeRoute] ?? 0;
+  const [showAdd, setShowAdd] = useState(false);
 
   // bubbleX is the LEFT edge of the sliding bubble within the pill
   const bubbleX = useRef(new Animated.Value(activeSlot * SLOT_W + BUBBLE_INSET)).current;
@@ -115,54 +118,75 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   ).current;
 
   return (
-    // Outer wrapper: floats above safe area, full-width, passthrough for touches outside pill
-    <View
-      style={styles.outerWrapper}
-      pointerEvents="box-none"
-    >
-      {/* The glassmorphic pill */}
-      <View style={styles.pill}>
+    <>
+      {/* Outer wrapper: floats above safe area, full-width, passthrough for touches outside elements */}
+      <View style={styles.outerWrapper} pointerEvents="box-none">
 
-        {/* Layer 1: frosted blur */}
-        <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} />
+        {/* The glassmorphic pill */}
+        <View style={styles.pill}>
+          {/* Layer 1: frosted blur */}
+          <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} />
 
-        {/* Layer 2: dark tinted glass overlay */}
-        <View style={styles.glassOverlay} pointerEvents="none" />
+          {/* Layer 2: dark tinted glass overlay */}
+          <View style={styles.glassOverlay} pointerEvents="none" />
 
-        {/* Layer 3: top-left glass sheen (same technique as cards) */}
-        <LinearGradient
-          colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.00)']}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
+          {/* Layer 3: top-left glass sheen */}
+          <LinearGradient
+            colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.00)']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
 
-        {/* Sliding bubble — full slot width, slides with spring */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.bubble,
-            { transform: [{ translateX: bubbleX }] },
-          ]}
-        />
+          {/* Sliding bubble */}
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.bubble, { transform: [{ translateX: bubbleX }] }]}
+          />
 
-        {/* Tab items row */}
-        <View style={styles.row}>
-          {NAV_TABS.map((tab, idx) => (
-            <TabItem
-              key={tab.name}
-              label={tab.label}
-              svgPath={tab.svgPath}
-              svgViewBox={tab.svgViewBox}
-              icon={tab.icon}
-              active={activeRoute === tab.name}
-              onPress={() => navigation.navigate(tab.name)}
-              anim={tabAnims[idx]}
-            />
-          ))}
+          {/* Tab items row */}
+          <View style={styles.row}>
+            {NAV_TABS.map((tab, idx) => (
+              <TabItem
+                key={tab.name}
+                label={tab.label}
+                svgPath={tab.svgPath}
+                svgViewBox={tab.svgViewBox}
+                icon={tab.icon}
+                active={activeRoute === tab.name}
+                onPress={() => navigation.navigate(tab.name)}
+                anim={tabAnims[idx]}
+              />
+            ))}
+          </View>
         </View>
+
+        {/* ── Add expense bubble ─────────────────────────────────────── */}
+        <TouchableOpacity
+          style={styles.addBubble}
+          activeOpacity={0.80}
+          onPress={() => setShowAdd(true)}
+        >
+          <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={styles.glassOverlay} pointerEvents="none" />
+          <LinearGradient
+            colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.00)']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <Text style={styles.addBubbleTxt}>+</Text>
+        </TouchableOpacity>
       </View>
-    </View>
+
+      <QuickAddModal
+        visible={showAdd}
+        onClose={() => setShowAdd(false)}
+        onSaved={() => {
+          (navigation as any).navigate('Dashboard', { _refresh: Date.now() });
+        }}
+      />
+    </>
   );
 }
 
@@ -174,24 +198,26 @@ export default function TabNavigator() {
     >
       <Tab.Screen name="Dashboard" component={DashboardScreen} />
       <Tab.Screen name="AskKlean"  component={AskKleanScreen} />
-      <Tab.Screen name="Funds"     component={FundsScreen} />
     </Tab.Navigator>
   );
 }
 
 const styles = StyleSheet.create({
-  // Transparent full-width container that positions the pill above safe area
+  // Transparent full-width container — flex row: pill + add bubble
   outerWrapper: {
     position:        'absolute',
     bottom:           SAFE_BOT + BOTTOM_GAP,
     left:             PILL_MARGIN,
     right:            PILL_MARGIN,
     height:           PILL_H,
+    flexDirection:   'row',
+    alignItems:      'center',
+    gap:              ADD_BTN_GAP,
   },
 
   // The glassmorphic pill
   pill: {
-    flex:             1,
+    width:            PILL_W,
     borderRadius:     PILL_H / 2,
     overflow:        'hidden',
     borderWidth:      1,
@@ -217,8 +243,6 @@ const styles = StyleSheet.create({
     height:           BUBBLE_H,
     borderRadius:     BUBBLE_H / 2,
     backgroundColor: 'rgba(255,255,255,0.11)',
-    borderWidth:      1,
-    borderColor:     'rgba(255,255,255,0.16)',
   },
 
   row: {
@@ -236,4 +260,28 @@ const styles = StyleSheet.create({
 
   tabIcon:  { fontSize: 19, marginBottom: 3 },
   tabLabel: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 14, letterSpacing: 0.3 },
+
+  // Add expense bubble — right of pill, same glassmorphic language
+  addBubble: {
+    width:            ADD_BTN_W,
+    height:           PILL_H,
+    borderRadius:     PILL_H / 2,
+    overflow:        'hidden',
+    borderWidth:      1,
+    borderColor:     'rgba(255,255,255,0.32)',
+    alignItems:      'center',
+    justifyContent:  'center',
+    shadowColor:     '#000',
+    shadowOffset:    { width: 0, height: 8 },
+    shadowOpacity:    0.40,
+    shadowRadius:     24,
+    elevation:        16,
+  },
+  addBubbleTxt: {
+    fontFamily: fonts.medium,
+    fontSize:   28,
+    lineHeight: 32,
+    color:      'rgba(255,255,255,0.90)',
+    marginTop:  -2,
+  },
 });

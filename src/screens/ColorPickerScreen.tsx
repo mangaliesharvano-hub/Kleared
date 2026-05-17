@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { loadData, saveData } from '../store/storage';
 import { DEFAULT_DATA } from '../constants/defaultData';
+import { getInitials } from '../utils/text';
 import { colors, fonts, radius, type } from '../theme';
 import ScreenHeader from '../components/ScreenHeader';
 
@@ -11,13 +12,6 @@ const PALETTE = [
   '#2E7D52', '#2C6E7A', '#4A6FA5', '#7B4EA0',
   '#8B5030', '#C0392B', '#5D4037', '#37474F',
 ];
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0][0].toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 export default function ColorPickerScreen({ onClose }: { onClose: () => void }) {
   const [ownerName, setOwnerName] = useState('');

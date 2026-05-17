@@ -1,20 +1,13 @@
 import { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { loadData, saveData } from '../store/storage';
 import { generateId } from '../utils/id';
 import { adjustBalance } from '../utils/balance';
-import { colors, fonts } from '../theme';
+import { colors } from '../theme';
 import FormSheet, { fs } from './FormSheet';
+import DateStepPicker from './DateStepPicker';
 
 const CURRENCIES: Array<'MXN' | 'EUR'> = ['MXN', 'EUR'];
-
-function formatDate(d: Date): string {
-  return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function addDays(d: Date, n: number): Date {
-  const r = new Date(d); r.setDate(r.getDate() + n); return r;
-}
 
 interface Props {
   visible:  boolean;
@@ -81,17 +74,7 @@ export default function QuickAddModal({ visible, onClose, onSaved }: Props) {
     <FormSheet visible={visible} onClose={onClose} title="Add Expense">
 
       <Text style={fs.label}>Date</Text>
-      <View style={styles.dateRow}>
-        <TouchableOpacity style={styles.dateArrow} onPress={() => setDate(addDays(date, -1))}>
-          <Text style={styles.dateArrowTxt}>‹</Text>
-        </TouchableOpacity>
-        <View style={styles.dateDisplay}>
-          <Text style={styles.dateTxt}>{formatDate(date)}</Text>
-        </View>
-        <TouchableOpacity style={styles.dateArrow} onPress={() => setDate(addDays(date, 1))} disabled={date >= new Date()}>
-          <Text style={[styles.dateArrowTxt, date >= new Date() && { opacity: 0.25 }]}>›</Text>
-        </TouchableOpacity>
-      </View>
+      <DateStepPicker date={date} onChange={setDate} maxDate={new Date()} />
 
       <Text style={fs.label}>Store / Merchant</Text>
       <TextInput
@@ -156,10 +139,3 @@ export default function QuickAddModal({ visible, onClose, onSaved }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  dateRow:      { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dateArrow:    { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  dateArrowTxt: { fontSize: 22, color: colors.text, lineHeight: 28 },
-  dateDisplay:  { flex: 1, backgroundColor: colors.inputBg, borderRadius: 10, borderWidth: 1, borderColor: colors.border, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center' },
-  dateTxt:      { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.text },
-});

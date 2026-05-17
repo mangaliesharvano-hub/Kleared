@@ -1,24 +1,12 @@
 import { useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Alert } from 'react-native';
 import FormSheet, { fs } from './FormSheet';
+import DeleteLink from './DeleteLink';
 import { loadData, saveData } from '../store/storage';
 import { Envelope } from '../types';
 import { generateId } from '../utils/id';
-import { colors, fonts } from '../theme';
-
-const CATEGORIES = [
-  'Groceries', 'Dining', 'Transport', 'Fun', 'Health',
-  'Shopping', 'Home', 'Personal', 'Education', 'Travel',
-  'Kids', 'Gifts', 'Subscriptions', 'Other',
-];
-
-const PERIODS = [
-  { key: 'daily',   label: 'Daily' },
-  { key: 'weekly',  label: 'Weekly' },
-  { key: 'monthly', label: 'Monthly' },
-] as const;
-
-type Period = 'daily' | 'weekly' | 'monthly';
+import { CATEGORIES, PERIODS, Period } from '../constants/envelopes';
+import { colors } from '../theme';
 
 interface Props {
   visible:   boolean;
@@ -176,14 +164,7 @@ export default function EnvelopeFormSheet({ visible, onClose, onSaved, initial }
         <Text style={fs.primaryBtnTxt}>{isEdit ? 'Edit Budget' : 'Create Budget'}</Text>
       </TouchableOpacity>
 
-      {isEdit ? (
-        <TouchableOpacity
-          style={{ alignItems: 'center', paddingVertical: 16, marginTop: 4 }}
-          onPress={handleDelete}
-        >
-          <Text style={{ fontFamily: fonts.medium, fontSize: 15, lineHeight: 22, color: colors.expense }}>Delete Budget</Text>
-        </TouchableOpacity>
-      ) : null}
+      {isEdit ? <DeleteLink label="Delete Budget" onPress={handleDelete} /> : null}
     </FormSheet>
   );
 }
